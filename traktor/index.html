@@ -115,7 +115,7 @@ badge.hidden=false;badge.className='open-badge'+(st.open?'':' closed');badge.inn
 box.innerHTML=`<p class="hours-status ${st.open?'open':'closed'}">${esc(txt)}</p>${list}${note}`}
 function phoneLabel(n){const m=/^549(\d{4})(\d{6})$/.exec(n);return m?'+54 9 '+m[1]+' '+m[2]:'+'+n}
 function renderOffers(){const sec=$('#ofertas'),g=$('#offersGrid');if(!sec)return;const d=new Date(),today=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-const list=(SET.offers||[]).filter(o=>!o.until||o.until>=today);sec.hidden=!list.length;g.textContent='';
+const list=(SET.offers||[]).filter(o=>!o.until||o.until>=today);sec.hidden=!list.length;g.textContent='';document.querySelectorAll('a[href="#novedades"],a[href="#ofertas"]').forEach(a=>{if(a.closest('nav,.navlinks'))a.setAttribute('href',list.length?'#ofertas':'#novedades')});
 list.forEach(o=>{const diff=o.until?Math.round((Date.parse(o.until)-Date.parse(today))/864e5):null;const a=document.createElement('article');a.className='offer'+(diff===0?' last':'');
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
 a.append(el('span','offer-tag','OFERTA'),el('h3','',o.title));if(o.text)a.append(el('p','',o.text));
