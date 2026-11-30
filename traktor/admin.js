@@ -1,0 +1,329 @@
+/* Panel del comercio de Traktor · se abre en /#admin y habla con el Worker (/api/admin/*). */
+(function () {
+  'use strict';
+  const API = window.TRAKTOR_API || '';
+  const TOKEN_KEY = 'traktor-admin-token';
+  const CATS = ['Panchería', 'Snacks y golosinas', 'Bebidas', 'Helados y congelados', 'Almacén', 'Celulares', 'Electrónica', 'Regalería', 'Librería'];
+  const BUILTIN = ['pancho', 'cafe', 'bebidas', 'snacks', 'golosinas', 'helados', 'almacen', 'celulares', 'electronica', 'regaleria', 'libreria', 'hielo'];
+  const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0], DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  const money = n => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const hhmm = m => { m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+  const toMin = v => { const m = /^(\d{1,2}):(\d{2})$/.exec(v || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
+  const imgSrc = k => String(k).startsWith('/api/') ? API + k : ((window.TRAKTOR_IMAGES || {})[k] || (window.TRAKTOR_IMAGES || {}).pancho || '');
+
+  let token = null; try { token = localStorage.getItem(TOKEN_KEY); } catch (e) {}
+  const setToken = t => { token = t; try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch (e) {} };
+  let root, data = null, orders = { pending: [], done: [] }, tab = 'pedidos', view = 'pending', search = '', editing = null, confirming = null, msg = '', timer = null, seen = null, dirtyStore = false, loginError = '', busy = false;
+
+  async function call(path, method = 'GET', payload) {
+    let r;
+    try { r = await fetch(API + '/api/' + path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: payload === undefined ? undefined : JSON.stringify(payload) }); }
+    catch (e) { throw Error('No hay conexión con el servidor. Probá de nuevo.'); }
+    let j = {}; try { j = await r.json(); } catch (e) {}
+    if (r.status === 401 && path.startsWith('admin/')) { setToken(null); data = null; render(); }
+    if (!r.ok) throw Error(j.error || 'Error del servidor (' + r.status + ').');
+    return j;
+  }
+
+  const css = `
+.ta{position:fixed;inset:0;z-index:300;overflow:auto;background:var(--paper);color:var(--text);font-family:Arial,Helvetica,sans-serif;--tcard:#fff;--tsoft:#eef0f2}
+[data-theme=dark] .ta{--tcard:#15171d;--tsoft:#1d2028}
+.ta *{box-sizing:border-box}.ta h1,.ta h2,.ta h3,.ta p{margin:0}
+.ta-wrap{max-width:980px;margin:auto;padding:16px 16px 90px}
+.ta-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.ta-top h1{font-size:22px;letter-spacing:-.5px}.ta-top small{display:block;color:var(--muted);font-size:12px;font-weight:400;letter-spacing:0}
+.ta-tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;position:sticky;top:0;background:var(--paper);z-index:2}
+.ta-tab{white-space:nowrap;border:1px solid var(--line);background:var(--tcard);color:var(--text);border-radius:999px;padding:11px 16px;font-weight:700;font-size:14px;cursor:pointer;position:relative}
+.ta-tab.on{background:var(--orange);border-color:var(--orange);color:#fff}
+.ta-dot{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:10px;background:#fff;color:var(--orange);font-size:11px;font-weight:800;margin-left:6px;padding:0 5px}
+.ta-tab:not(.on) .ta-dot{background:var(--orange);color:#fff}
+.ta-btn{border:0;border-radius:10px;padding:12px 16px;font-weight:800;font-size:14px;cursor:pointer;background:var(--orange);color:#fff;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:7px;text-decoration:none}
+.ta-btn.soft{background:var(--tsoft);color:var(--text)}.ta-btn.out{background:transparent;border:1px solid var(--line);color:var(--text)}.ta-btn.green{background:#16974b}.ta-btn.danger{background:#c8102e}.ta-btn.sm{padding:8px 12px;min-height:36px;font-size:13px}
+.ta-btn:disabled{opacity:.55;cursor:not-allowed}
+.ta-card{background:var(--tcard);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.ta-row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.ta-muted{color:var(--muted);font-size:13px}.ta-h{font-size:18px;font-weight:800;margin:6px 0 10px}
+.ta input,.ta select,.ta textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px;font:inherit;background:var(--tcard);color:var(--text);margin-top:4px;min-height:44px}
+.ta textarea{min-height:76px;resize:vertical}.ta label{display:block;font-size:13px;font-weight:700;margin-top:10px}
+.ta input[type=checkbox],.ta input[type=radio]{width:20px;height:20px;min-height:0;margin:0}
+.ta-check{display:flex;gap:10px;align-items:center;font-size:14px;font-weight:700;margin-top:10px}.ta-check input{flex:none}
+.ta-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ta-grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+@media(max-width:560px){.ta-grid{grid-template-columns:1fr}}
+.ta-msg{padding:11px 14px;border-radius:10px;font-weight:700;font-size:14px;margin-bottom:10px;background:#e3f7ea;color:#0d6b33}.ta-msg.err{background:#fde6ea;color:#a5112a}
+[data-theme=dark] .ta-msg{background:#12301e;color:#6ee7a0}[data-theme=dark] .ta-msg.err{background:#3a121b;color:#ff8ea2}
+.ta-chip{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800;background:var(--tsoft)}.ta-chip.pend{background:#ffe9b0;color:#6b4a00}.ta-chip.conf{background:#d4ecff;color:#0a4a80}.ta-chip.ok{background:#d6f5e1;color:#0d6b33}.ta-chip.off{background:#fde6ea;color:#a5112a}
+.ta-prod{display:grid;grid-template-columns:64px 1fr auto;gap:12px;align-items:center}.ta-prod img{width:64px;height:64px;border-radius:10px;object-fit:cover}
+.ta-prod.paused{opacity:.55}
+.ta-photo{border:2px solid transparent;border-radius:10px;padding:0;background:none;cursor:pointer;overflow:hidden;aspect-ratio:1}.ta-photo img{width:100%;height:100%;object-fit:cover;display:block}.ta-photo.on{border-color:var(--orange)}
+.ta-lines{margin:8px 0;padding:0;list-style:none;font-size:14px}.ta-lines li{padding:2px 0}
+.ta-login{max-width:380px;margin:12vh auto 0}.ta-login h1{font-size:26px;margin-bottom:6px}
+.ta-day{display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.ta-day .ta-times{display:flex;gap:8px;align-items:center}.ta-day input[type=time]{margin:0}
+.ta-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.ta-seg label{margin:0;border:1px solid var(--line);border-radius:10px;padding:12px 6px;text-align:center;cursor:pointer;background:var(--tcard);font-size:13px}.ta-seg label:has(input:checked){border-color:var(--orange);background:#e8092c14;color:var(--orange)}.ta-seg input{position:absolute;opacity:0;width:1px;height:1px}
+.ta-save{position:sticky;bottom:0;padding:10px 0;background:linear-gradient(transparent,var(--paper) 30%)}
+`;
+
+  function mount() {
+    if (root) return;
+    const st = document.createElement('style'); st.id = 'taStyle'; st.textContent = css; document.head.appendChild(st);
+    root = document.createElement('div'); root.className = 'ta'; root.id = 'taRoot'; root.hidden = true; document.body.appendChild(root);
+    root.addEventListener('click', onClick);
+    root.addEventListener('submit', e => { e.preventDefault(); onSubmit(e.target); });
+    root.addEventListener('change', onChange);
+  }
+
+  const notify = (m, err) => { msg = m ? { m, err: !!err } : ''; };
+  const msgHtml = () => msg ? `<div class="ta-msg ${msg.err ? 'err' : ''}" role="status">${esc(msg.m)}</div>` : '';
+
+  /* ---------- Vistas ---------- */
+  function loginView() {
+    return `<div class="ta-wrap ta-login"><h1>Panel de Traktor</h1><p class="ta-muted">Ingresá con la contraseña del comercio.</p>
+<form id="loginForm"><label for="pw">Contraseña</label><input id="pw" type="password" autocomplete="current-password" required>${loginError ? `<div class="ta-msg err" style="margin-top:10px" role="alert">${esc(loginError)}</div>` : ''}
+<div style="display:flex;gap:8px;margin-top:14px"><button class="ta-btn" type="submit" ${busy ? 'disabled' : ''}>${busy ? 'Entrando…' : 'Entrar'}</button><a class="ta-btn out" href="#inicio" data-act="close">Volver a la tienda</a></div></form></div>`;
+  }
+
+  function shell(body) {
+    const pend = orders.pending.filter(o => o.status === 'pendiente').length;
+    const tabs = [['pedidos', 'Pedidos', pend], ['productos', 'Productos'], ['horario', 'Horario'], ['promos', 'Promociones'], ['config', 'Configuración']];
+    return `<div class="ta-wrap"><div class="ta-top"><h1>Panel de Traktor<small>Los cambios se ven al instante en la tienda</small></h1><div style="display:flex;gap:8px"><a class="ta-btn out sm" href="#inicio" data-act="close">Ver tienda</a><button class="ta-btn soft sm" data-act="logout">Salir</button></div></div>
+<div class="ta-tabs" role="tablist">${tabs.map(([k, n, c]) => `<button class="ta-tab ${tab === k ? 'on' : ''}" role="tab" data-tab="${k}">${n}${c ? `<span class="ta-dot">${c}</span>` : ''}</button>`).join('')}</div>
+${msgHtml()}${body}</div>`;
+  }
+
+  /* Pedidos */
+  function waConfirm(o) {
+    const lines = o.items.map(i => `• ${i.qty} × ${i.name}`).join('\n');
+    const env = o.mode === 'envio' ? `\nEnvío: ${o.delivery == null ? 'a confirmar' : money(o.delivery)}` : '\nRetiro en el local';
+    const txt = `Hola ${o.name}, ¡tu pedido #${o.id} de Traktor está confirmado!\n${lines}${env}\nTotal: ${money(o.total)}${o.eta ? '\nTiempo estimado: ' + o.eta : ''}\n¡Gracias!`;
+    return `https://wa.me/${o.phone}?text=${encodeURIComponent(txt)}`;
+  }
+  function orderCard(o) {
+    const when = new Date(o.created).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const chip = { pendiente: ['pend', 'Pendiente'], confirmado: ['conf', 'Confirmado'], entregado: ['ok', 'Entregado'], cancelado: ['off', 'Cancelado'] }[o.status];
+    const env = o.mode === 'envio';
+    let actions = '';
+    if (o.status === 'pendiente') actions = confirming === o.id
+      ? `<form class="ta-card" style="margin:10px 0 0" data-form="confirm" data-id="${o.id}"><h3 class="ta-h" style="font-size:16px;margin-top:0">Confirmar pedido #${o.id}</h3>
+${env ? `<label>Costo de envío ($)<input name="delivery" type="number" min="0" step="50" inputmode="numeric" value="${o.delivery ?? ''}" placeholder="Ej: 1500"></label>` : ''}
+<label>Tiempo estimado<input name="eta" type="text" maxlength="60" value="${esc(o.eta || (env ? '40 a 50 minutos' : '15 minutos'))}"></label>
+<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="ta-btn green" type="submit">Confirmar</button><button class="ta-btn soft" type="button" data-act="cancel-confirm">Volver</button></div></form>`
+      : `<button class="ta-btn green sm" data-act="confirm" data-id="${o.id}">Confirmar</button> <button class="ta-btn danger sm" data-act="order" data-status="cancelado" data-id="${o.id}">Cancelar</button>`;
+    else if (o.status === 'confirmado') actions = `<a class="ta-btn green sm" target="_blank" rel="noopener noreferrer" href="${waConfirm(o)}">Avisar por WhatsApp</a> <button class="ta-btn sm" data-act="order" data-status="entregado" data-id="${o.id}">Marcar entregado</button> <button class="ta-btn danger sm" data-act="order" data-status="cancelado" data-id="${o.id}">Cancelar</button>`;
+    else actions = `<button class="ta-btn soft sm" data-act="order" data-status="pendiente" data-id="${o.id}">Volver a pendiente</button>`;
+    return `<div class="ta-card"><div class="ta-row"><strong>#${o.id} · ${esc(o.name)}</strong><span class="ta-chip ${chip[0]}">${chip[1]}</span></div>
+<div class="ta-muted">${when} · ${env ? 'Envío' : 'Retiro en el local'} · <a href="https://wa.me/${esc(o.phone)}" target="_blank" rel="noopener noreferrer">${esc(o.phone)}</a></div>
+${env ? `<div style="margin-top:6px">📍 ${esc(o.address)}</div>` : ''}
+<ul class="ta-lines">${o.items.map(i => `<li>${i.qty} × ${esc(i.name)} <span class="ta-muted">${money(i.price * i.qty)}</span></li>`).join('')}</ul>
+${o.notes ? `<div class="ta-muted">📝 ${esc(o.notes)}</div>` : ''}
+<div class="ta-row" style="margin-top:8px"><strong>Total ${money(o.total)}${env && o.delivery == null ? ' <span class="ta-muted">+ envío a confirmar</span>' : ''}</strong><span class="ta-muted">${o.eta ? '⏱ ' + esc(o.eta) : ''}</span></div>
+<div style="margin-top:10px">${actions}</div></div>`;
+  }
+  function ordersView() {
+    const list = view === 'pending' ? orders.pending : orders.done;
+    return `<div class="ta-row" style="margin-bottom:10px"><div style="display:flex;gap:6px"><button class="ta-btn ${view === 'pending' ? '' : 'soft'} sm" data-view="pending">Activos (${orders.pending.length})</button><button class="ta-btn ${view === 'done' ? '' : 'soft'} sm" data-view="done">Historial</button></div><button class="ta-btn out sm" data-act="reload-orders">Actualizar</button></div>
+${list.length ? list.map(orderCard).join('') : `<div class="ta-card ta-muted" style="text-align:center;padding:30px">${view === 'pending' ? 'No hay pedidos pendientes. Cuando llegue uno suena un aviso.' : 'Todavía no hay pedidos entregados o cancelados.'}</div>`}
+<p class="ta-muted">Los pedidos se borran solos a los 90 días.</p>`;
+  }
+
+  /* Productos */
+  function productsView() {
+    if (editing) return productForm(editing);
+    const q = search.trim().toLowerCase();
+    const list = data.products.filter(p => !q || (p.name + ' ' + p.category).toLowerCase().includes(q));
+    return `<div class="ta-row" style="margin-bottom:10px"><input id="psearch" type="search" placeholder="Buscar producto…" value="${esc(search)}" style="flex:1;margin:0;min-width:160px"><button class="ta-btn" data-act="new-product">+ Nuevo producto</button></div>
+${list.map(p => `<div class="ta-card"><div class="ta-prod ${p.active ? '' : 'paused'}"><img src="${esc(imgSrc(p.image))}" alt=""><div><strong>${esc(p.name)}</strong><div class="ta-muted">${esc(p.category)} · ${money(p.price)}</div><div>${p.featured ? '<span class="ta-chip pend">Destacado</span> ' : ''}${p.active ? '' : '<span class="ta-chip off">Pausado</span>'}</div></div>
+<div style="display:flex;flex-direction:column;gap:6px"><button class="ta-btn sm" data-act="edit" data-id="${esc(p.id)}">Editar</button><button class="ta-btn soft sm" data-act="toggle" data-id="${esc(p.id)}">${p.active ? 'Pausar' : 'Activar'}</button></div></div></div>`).join('') || '<div class="ta-card ta-muted" style="text-align:center;padding:24px">No hay productos.</div>'}`;
+  }
+  function productForm(p) {
+    const isNew = !data.products.some(x => x.id === p.id);
+    return `<form class="ta-card" data-form="product"><h2 class="ta-h" style="margin-top:0">${isNew ? 'Nuevo producto' : 'Editar producto'}</h2>
+<label>Nombre<input name="name" type="text" maxlength="80" required value="${esc(p.name)}"></label>
+<div class="ta-grid"><label>Categoría<select name="category">${CATS.map(c => `<option ${c === p.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+<label>Precio ($)<input name="price" type="number" min="1" step="1" inputmode="numeric" required value="${p.price || ''}"></label></div>
+<label>Descripción corta<textarea name="description" maxlength="300">${esc(p.description)}</textarea></label>
+<label>Foto</label><div class="ta-grid3">${BUILTIN.map(k => `<button type="button" class="ta-photo ${p.image === k ? 'on' : ''}" data-act="pick-photo" data-key="${k}" aria-label="Foto ${k}"><img src="${esc(imgSrc(k))}" alt=""></button>`).join('')}
+${String(p.image).startsWith('data:') || String(p.image).startsWith('/api/') ? `<button type="button" class="ta-photo on" aria-label="Foto actual"><img src="${esc(imgSrc(p.image))}" alt=""></button>` : ''}</div>
+<label>…o subí una foto propia<input id="photoFile" type="file" accept="image/*"></label>
+<div class="ta-check"><input id="f_feat" name="featured" type="checkbox" ${p.featured ? 'checked' : ''}><label for="f_feat" style="margin:0">Destacado (aparece en la portada, hasta 6)</label></div>
+<div class="ta-check"><input id="f_act" name="active" type="checkbox" ${p.active ? 'checked' : ''}><label for="f_act" style="margin:0">Visible en la tienda</label></div>
+<div class="ta-row" style="margin-top:16px"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ta-btn" type="submit" ${busy ? 'disabled' : ''}>${busy ? 'Guardando…' : 'Guardar'}</button><button class="ta-btn soft" type="button" data-act="cancel-edit">Cancelar</button></div>
+${isNew ? '' : `<button class="ta-btn danger sm" type="button" data-act="delete" data-id="${esc(p.id)}">${p.__del ? '¿Seguro? Tocá de nuevo' : 'Eliminar'}</button>`}</div></form>`;
+  }
+
+  /* Horario */
+  function scheduleView() {
+    const s = data.settings;
+    return `<form data-form="hours"><div class="ta-card"><h2 class="ta-h" style="margin-top:0">Estado de la tienda</h2>
+<div class="ta-seg">${[['auto', 'Automático (según horario)'], ['open', 'Abierto ahora'], ['closed', 'Cerrado ahora']].map(([v, t]) => `<label><input type="radio" name="status" value="${v}" ${s.status === v ? 'checked' : ''}>${t}</label>`).join('')}</div>
+<label>Aviso para los clientes (opcional, se muestra arriba en la tienda)<input name="notice" type="text" maxlength="140" value="${esc(s.notice)}" placeholder="Ej: Hoy cerramos a las 22"></label></div>
+<div class="ta-card"><h2 class="ta-h" style="margin-top:0">Horario semanal</h2><p class="ta-muted">Si el cierre es menor que la apertura, cierra al día siguiente (ej. 08:00 a 02:00).</p>
+${DAY_ORDER.map(d => { const w = s.hours[d]; return `<div class="ta-day"><div class="ta-check" style="margin:0"><input type="checkbox" id="d${d}" data-day="${d}" ${w ? 'checked' : ''}><label for="d${d}" style="margin:0">${DAY_NAMES[d]}</label></div>
+<div class="ta-times">${w ? `<input type="time" name="o${d}" value="${hhmm(w[0])}" required><span>a</span><input type="time" name="c${d}" value="${hhmm(w[1])}" required>` : '<span class="ta-muted">Cerrado</span>'}</div></div>`; }).join('')}
+<div class="ta-check"><input id="hconf" type="checkbox" name="hoursConfirmed" ${s.hoursConfirmed ? 'checked' : ''}><label for="hconf" style="margin:0">Este es el horario real (quita el cartel “horario de ejemplo”)</label></div></div>
+<div class="ta-save"><button class="ta-btn" type="submit" ${busy ? 'disabled' : ''}>${busy ? 'Guardando…' : 'Guardar horario'}</button></div></form>`;
+  }
+
+  /* Promociones */
+  function promosView() {
+    const b = data.settings.banners;
+    return `<form data-form="promos"><div class="ta-card"><h2 class="ta-h" style="margin-top:0">Banner de panchería</h2><label>Título<input name="t0" type="text" maxlength="40" value="${esc(b[0].title)}"></label><label>Texto<input name="p0" type="text" maxlength="120" value="${esc(b[0].text)}"></label></div>
+<div class="ta-card"><h2 class="ta-h" style="margin-top:0">Banner de promociones y novedades</h2><label>Título<input name="t1" type="text" maxlength="40" value="${esc(b[1].title)}"></label><label>Texto<input name="p1" type="text" maxlength="120" value="${esc(b[1].text)}"></label>
+<p class="ta-muted" style="margin-top:8px">El botón de este banner abre un WhatsApp al local para consultar las ofertas.</p></div>
+<div class="ta-save"><button class="ta-btn" type="submit" ${busy ? 'disabled' : ''}>${busy ? 'Guardando…' : 'Guardar promociones'}</button></div></form>`;
+  }
+
+  /* Configuración */
+  function configView() {
+    const s = data.settings;
+    return `<form data-form="config"><div class="ta-card"><h2 class="ta-h" style="margin-top:0">Datos del comercio</h2>
+<label>WhatsApp del local (con código de país, solo números)<input name="phone" type="tel" inputmode="numeric" value="${esc(s.phone)}" required></label>
+<label>Dirección<input name="address" type="text" maxlength="150" value="${esc(s.address)}"></label>
+<label>Instagram (sin @)<input name="instagram" type="text" maxlength="40" value="${esc(s.instagram)}"></label></div>
+<div class="ta-card"><h2 class="ta-h" style="margin-top:0">Pedidos</h2>
+<label>Costo de envío ($) — dejalo vacío para confirmarlo en cada pedido<input name="deliveryFee" type="number" min="0" step="50" inputmode="numeric" value="${s.deliveryFee ?? ''}"></label>
+<div class="ta-check"><input id="wao" type="checkbox" name="whatsappOrders" ${s.whatsappOrders !== false ? 'checked' : ''}><label for="wao" style="margin:0">Ofrecer al cliente avisar el pedido también por WhatsApp</label></div></div>
+<div class="ta-save"><button class="ta-btn" type="submit" ${busy ? 'disabled' : ''}>${busy ? 'Guardando…' : 'Guardar configuración'}</button></div></form>
+<form class="ta-card" data-form="password"><h2 class="ta-h" style="margin-top:0">Cambiar contraseña</h2>
+<label>Contraseña actual<input name="current" type="password" autocomplete="current-password" required></label>
+<label>Nueva contraseña (mínimo 8 caracteres)<input name="next" type="password" autocomplete="new-password" minlength="8" required></label>
+<div style="margin-top:12px"><button class="ta-btn soft" type="submit">Cambiar contraseña</button></div></form>`;
+  }
+
+  function render() {
+    if (!root) return;
+    const keep = root.scrollTop;
+    if (!token || !data) { root.innerHTML = loginView(); }
+    else {
+      const body = tab === 'pedidos' ? ordersView() : tab === 'productos' ? productsView() : tab === 'horario' ? scheduleView() : tab === 'promos' ? promosView() : configView();
+      const active = document.activeElement && document.activeElement.id;
+      root.innerHTML = shell(body);
+      if (active === 'psearch') { const el = root.querySelector('#psearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+    }
+    root.scrollTop = keep;
+  }
+
+  /* ---------- Acciones ---------- */
+  async function loadAll() {
+    const [cat, ord] = await Promise.all([call('admin/catalog'), call('admin/orders')]);
+    data = cat; orders = ord; checkNew();
+  }
+  function checkNew() {
+    const ids = orders.pending.filter(o => o.status === 'pendiente').map(o => o.id);
+    if (seen && ids.some(id => !seen.has(id))) { beep(); notify('¡Llegó un pedido nuevo!'); }
+    seen = new Set(ids);
+  }
+  function beep() { try { const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(), g = c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value = 880; g.gain.setValueAtTime(.18, c.currentTime); o.start(); o.stop(c.currentTime + .25); setTimeout(() => c.close(), 400); } catch (e) {} }
+  async function poll() {
+    if (!token || !data || root.hidden) return;
+    try { orders = await call('admin/orders'); checkNew(); if (tab === 'pedidos' && !confirming) render(); } catch (e) {}
+  }
+  async function save(fn, okMsg) {
+    busy = true; render();
+    try { await fn(); notify(okMsg); dirtyStore = true; } catch (e) { notify(e.message, true); }
+    busy = false; render();
+  }
+  const settingsCall = s => call('admin/settings', 'PUT', { settings: s }).then(d => { data = d; });
+
+  async function onSubmit(f) {
+    const kind = f.id === 'loginForm' ? 'login' : f.dataset.form;
+    const fd = new FormData(f);
+    if (kind === 'login') {
+      busy = true; loginError = ''; render();
+      try { const r = await call('login', 'POST', { password: f.querySelector('#pw').value }); setToken(r.token); await loadAll(); tab = 'pedidos'; notify(''); }
+      catch (e) { loginError = e.message; setToken(null); data = null; }
+      busy = false; render(); return;
+    }
+    if (kind === 'confirm') {
+      const id = Number(f.dataset.id);
+      return save(async () => { await call('admin/order/' + id, 'PUT', { status: 'confirmado', delivery: fd.get('delivery'), eta: fd.get('eta') }); confirming = null; orders = await call('admin/orders'); }, 'Pedido confirmado. Tocá “Avisar por WhatsApp” para escribirle al cliente.');
+    }
+    if (kind === 'product') {
+      const p = { ...editing, name: fd.get('name'), category: fd.get('category'), price: fd.get('price'), description: fd.get('description'), featured: fd.has('featured'), active: fd.has('active') };
+      return save(async () => { data = await call('admin/product', 'PUT', { product: p }); editing = null; }, 'Producto guardado.');
+    }
+    if (kind === 'hours') {
+      const hours = [];
+      for (let d = 0; d < 7; d++) {
+        if (!f.querySelector('#d' + d).checked) { hours[d] = null; continue; }
+        const o = toMin(fd.get('o' + d)), c = toMin(fd.get('c' + d));
+        if (o === null || c === null) { notify('Completá la hora de apertura y cierre de ' + DAY_NAMES[d] + '.', true); return render(); }
+        hours[d] = [o, c <= o ? c + 1440 : c];
+      }
+      return save(() => settingsCall({ hours, status: fd.get('status'), notice: fd.get('notice'), hoursConfirmed: fd.has('hoursConfirmed') }), 'Horario guardado.');
+    }
+    if (kind === 'promos') {
+      return save(() => settingsCall({ banners: [{ title: fd.get('t0'), text: fd.get('p0') }, { title: fd.get('t1'), text: fd.get('p1') }] }), 'Promociones guardadas.');
+    }
+    if (kind === 'config') {
+      return save(() => settingsCall({ phone: fd.get('phone'), address: fd.get('address'), instagram: fd.get('instagram'), deliveryFee: fd.get('deliveryFee'), whatsappOrders: fd.has('whatsappOrders') }), 'Configuración guardada.');
+    }
+    if (kind === 'password') {
+      return save(async () => { await call('admin/password', 'POST', { current: fd.get('current'), next: fd.get('next') }); }, 'Contraseña cambiada.');
+    }
+  }
+
+  async function onChange(e) {
+    const t = e.target;
+    if (t.id === 'photoFile' && t.files[0]) {
+      try { editing.image = await shrink(t.files[0]); syncForm(); render(); } catch (err) { notify(err.message, true); render(); }
+    }
+    if (t.dataset && t.dataset.day !== undefined) { syncForm(); const d = +t.dataset.day; data.settings.hours[d] = t.checked ? [480, 1560] : null; render(); }
+  }
+  // conserva lo escrito en el formulario de producto/horario al re-dibujar
+  function syncForm() {
+    const f = root.querySelector('form[data-form=product]');
+    if (f && editing) { const fd = new FormData(f); Object.assign(editing, { name: fd.get('name'), category: fd.get('category'), price: fd.get('price'), description: fd.get('description'), featured: fd.has('featured'), active: fd.has('active') }); }
+  }
+  function shrink(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const max = 900, k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        let out = c.toDataURL('image/webp', .82); if (!out.startsWith('data:image/webp')) out = c.toDataURL('image/jpeg', .82);
+        out.length > 1_900_000 ? reject(Error('La foto es muy pesada. Probá con otra.')) : resolve(out);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(Error('No se pudo leer la foto.')); };
+      img.src = url;
+    });
+  }
+
+  async function onClick(e) {
+    const tabBtn = e.target.closest('[data-tab]'); if (tabBtn) { tab = tabBtn.dataset.tab; editing = null; confirming = null; notify(''); render(); return; }
+    const v = e.target.closest('[data-view]'); if (v) { view = v.dataset.view; render(); return; }
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const act = b.dataset.act, id = b.dataset.id;
+    if (act === 'close') { return; }                       // el enlace cambia el hash y el tablero se cierra solo
+    if (act === 'logout') { try { await call('logout', 'POST', {}); } catch (x) {} setToken(null); data = null; notify(''); render(); return; }
+    if (act === 'reload-orders') { try { orders = await call('admin/orders'); checkNew(); } catch (x) { notify(x.message, true); } render(); return; }
+    if (act === 'confirm') { confirming = Number(id); render(); return; }
+    if (act === 'cancel-confirm') { confirming = null; render(); return; }
+    if (act === 'order') { return save(async () => { await call('admin/order/' + id, 'PUT', { status: b.dataset.status }); orders = await call('admin/orders'); }, 'Pedido actualizado.'); }
+    if (act === 'new-product') { editing = { id: 'p' + Date.now().toString(36), name: '', category: CATS[0], price: '', description: '', image: 'pancho', featured: false, active: true }; notify(''); render(); return; }
+    if (act === 'edit') { editing = { ...data.products.find(p => p.id === id) }; notify(''); render(); return; }
+    if (act === 'cancel-edit') { editing = null; render(); return; }
+    if (act === 'pick-photo') { syncForm(); editing.image = b.dataset.key; render(); return; }
+    if (act === 'toggle') { const p = data.products.find(x => x.id === id); return save(async () => { data = await call('admin/product', 'PUT', { product: { ...p, active: !p.active } }); }, p.active ? 'Producto pausado.' : 'Producto activado.'); }
+    if (act === 'delete') {
+      if (!editing.__del) { syncForm(); editing.__del = true; render(); return; }
+      return save(async () => { data = await call('admin/product/' + encodeURIComponent(id), 'DELETE'); editing = null; }, 'Producto eliminado.');
+    }
+  }
+
+  /* ---------- API pública ---------- */
+  async function open() {
+    mount(); root.hidden = false; document.body.style.overflow = 'hidden';
+    loginError = ''; render();
+    if (token) { try { await loadAll(); } catch (e) { data = null; } render(); }
+    clearInterval(timer); timer = setInterval(poll, 20000);
+  }
+  function close() {
+    if (!root || root.hidden) return;
+    root.hidden = true; document.body.style.overflow = ''; clearInterval(timer);
+    editing = null; confirming = null; notify('');
+    if (dirtyStore && window.TraktorStore) { dirtyStore = false; window.TraktorStore.reload(); }
+  }
+  window.TraktorAdmin = { open, close };
+})();

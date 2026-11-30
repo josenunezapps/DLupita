@@ -1,0 +1,328 @@
+// Traktor · tienda + API + panel en un solo Cloudflare Worker con D1.
+// Assets: la carpeta traktor/ (la tienda y admin.js). Binding D1: DB → base "traktor".
+//
+// Públicas:  GET  /api/catalog            productos activos + ajustes del negocio
+//            GET  /api/img/:key           foto subida desde el panel (caché larga)
+//            POST /api/order              {name,phone,mode,address,notes,items:[{id,qty}]} → {id,total,delivery,whatsapp,phone}
+// Sesión:    POST /api/login              {password} → {token}
+//            POST /api/logout
+// Dueño:     GET  /api/admin/catalog      todos los productos (también pausados) + ajustes
+//            PUT  /api/admin/product      {product}  crea o actualiza (image puede ser data:image/...;base64)
+//            DELETE /api/admin/product/:id
+//            PUT  /api/admin/settings     {settings} horario, estado, aviso, promociones, contacto, envío
+//            GET  /api/admin/orders       {pending:[...], done:[...]}
+//            PUT  /api/admin/order/:id    {status: pendiente|confirmado|entregado|cancelado, delivery?, eta?}
+//            POST /api/admin/password     {current,next}
+
+const SESSION_DAYS = 30;
+const MAX_ATTEMPTS = 8;           // intentos de login fallidos por IP cada 15 minutos
+const MAX_ORDERS = 12;            // pedidos por IP cada 15 minutos
+const MAX_IMAGE = 1_500_000;      // bytes
+const ORDER_DAYS = 90;            // los pedidos se borran solos después de estos días (privacidad)
+const ALLOWED_ORIGINS = [/^https:\/\/traktor\.zenix\.com\.ar$/, /^https:\/\/josenunezapps\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/, /^https:\/\/[a-z0-9-]+\.workers\.dev$/];
+const CATEGORIES = ['Panchería', 'Snacks y golosinas', 'Bebidas', 'Helados y congelados', 'Almacén', 'Celulares', 'Electrónica', 'Regalería', 'Librería'];
+const BUILTIN_IMAGES = ['pancho', 'cafe', 'bebidas', 'snacks', 'golosinas', 'helados', 'almacen', 'celulares', 'electronica', 'regaleria', 'libreria', 'hielo'];
+
+const SCHEMA = [
+  'CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY, data TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, position INTEGER NOT NULL DEFAULT 0)',
+  'CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK (id = 1), data TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS auth (id INTEGER PRIMARY KEY CHECK (id = 1), salt TEXT NOT NULL, hash TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, expires INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS images (key TEXT PRIMARY KEY, type TEXT NOT NULL, data BLOB NOT NULL, created INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS attempts (ip TEXT NOT NULL, at INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS attempts_ip ON attempts (ip, at)',
+  "CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pendiente', name TEXT NOT NULL, phone TEXT NOT NULL, mode TEXT NOT NULL, address TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', items TEXT NOT NULL, total INTEGER NOT NULL, delivery INTEGER, eta TEXT NOT NULL DEFAULT '', confirmed_at INTEGER, done_at INTEGER)",
+  'CREATE INDEX IF NOT EXISTS orders_status ON orders (status, created)',
+];
+
+// Datos iniciales (ejemplo). Se cargan una sola vez, cuando todavía no existen ajustes.
+const SEED_SETTINGS = {
+  phone: '5492901618284', address: 'Av. Maipú 1157, Ushuaia, Tierra del Fuego, Argentina', instagram: 'kiosco.traktor',
+  hours: [[480, 1560], [480, 1560], [480, 1560], [480, 1560], [480, 1560], [480, 1560], [480, 1560]],   // 0=Dom … 6=Sáb · minutos desde 00:00 · cierre > 1440 = pasada la medianoche
+  hoursConfirmed: false, status: 'auto', notice: '', deliveryFee: null, whatsappOrders: true,
+  banners: [{ title: 'Panchería Traktor', text: 'Panchos y café al paso' }, { title: 'Promociones y novedades', text: 'Consultá las novedades del comercio.' }],
+};
+const SEED_PRODUCTS = [
+  ['P01', 'Pancho clásico', 'Panchería', 'Salchicha, pan y aderezos.', 3500, 'pancho', 1],
+  ['P02', 'Café al paso', 'Panchería', 'Ideal para seguir tu día.', 1800, 'cafe', 0],
+  ['P03', 'Gaseosa en lata', 'Bebidas', 'Lata bien fría, variedad de marcas.', 1900, 'bebidas', 1],
+  ['P04', 'Papas fritas', 'Snacks y golosinas', 'Bolsa clásica para compartir.', 1800, 'snacks', 1],
+  ['P05', 'Chocolate', 'Snacks y golosinas', 'Variedad de presentaciones.', 2900, 'golosinas', 0],
+  ['P06', 'Helado en pote', 'Helados y congelados', 'Varios sabores.', 2900, 'helados', 1],
+  ['P07', 'Fideos 500 g', 'Almacén', 'Mostachol, para resolver la comida.', 1400, 'almacen', 0],
+  ['P08', 'Cargador USB', 'Celulares', 'Cargador con cable incluido.', 5900, 'celulares', 0],
+  ['P09', 'Auriculares', 'Electrónica', 'Manos libres.', 9900, 'electronica', 1],
+  ['P10', 'Peluche con moño', 'Regalería', 'Para regalar.', 8500, 'regaleria', 0],
+  ['P11', 'Cuaderno A4', 'Librería', 'Rayado, 80 hojas.', 2500, 'libreria', 1],
+  ['P12', 'Bolsa de hielo', 'Helados y congelados', 'Bolsa de 3 kg.', 2500, 'hielo', 0],
+].map(([id, name, category, description, price, image, featured]) => ({ id, name, category, description, price, image, featured: !!featured, active: true }));
+
+class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+const fail = (status, msg) => { throw new HttpError(status, msg); };
+const str = (v, max) => String(v ?? '').trim().slice(0, max);
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const token = (n = 32) => b64(crypto.getRandomValues(new Uint8Array(n))).replace(/[+/=]/g, '').slice(0, n);
+const now = () => Date.now();
+
+function cors(req) {
+  const o = req.headers.get('Origin') || '';
+  if (!ALLOWED_ORIGINS.some(r => r.test(o))) return {};
+  return { 'Access-Control-Allow-Origin': o, 'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type,Authorization', 'Access-Control-Max-Age': '86400', Vary: 'Origin' };
+}
+const json = (req, data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors(req), ...extra } });
+
+async function body(req) {
+  if (Number(req.headers.get('Content-Length') || 0) > 2_500_000) fail(413, 'La foto es demasiado grande.');
+  try { return await req.json(); } catch { fail(400, 'Datos inválidos.'); }
+}
+
+async function hashPassword(password, salt) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  return b64(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 100000 }, key, 256));
+}
+function same(a, b) { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
+
+let ready = null;
+function ensureReady(env) {
+  // Crea las tablas y carga los datos de ejemplo una sola vez por instancia del Worker.
+  return ready ??= (async () => {
+    await env.DB.batch(SCHEMA.map(s => env.DB.prepare(s)));
+    const has = await env.DB.prepare('SELECT 1 AS x FROM settings WHERE id = 1').first();
+    if (!has) {
+      await env.DB.batch([
+        env.DB.prepare('INSERT OR IGNORE INTO settings (id, data) VALUES (1, ?)').bind(JSON.stringify(SEED_SETTINGS)),
+        ...SEED_PRODUCTS.map((p, i) => env.DB.prepare('INSERT OR IGNORE INTO products (id, data, active, position) VALUES (?, ?, 1, ?)').bind(p.id, JSON.stringify(p), i)),
+      ]);
+    }
+  })().catch(e => { ready = null; throw e; });
+}
+
+async function requireOwner(req, env) {
+  const t = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!/^[A-Za-z0-9]{20,64}$/.test(t)) fail(401, 'Iniciá sesión de nuevo.');
+  const row = await env.DB.prepare('SELECT expires FROM sessions WHERE token = ?').bind(t).first();
+  if (!row || row.expires < now()) fail(401, 'La sesión venció. Iniciá sesión de nuevo.');
+  return t;
+}
+
+const getSettings = async env => ({ ...SEED_SETTINGS, ...JSON.parse((await env.DB.prepare('SELECT data FROM settings WHERE id = 1').first())?.data || '{}') });
+
+async function catalog(env, admin) {
+  const [rows, settings] = await Promise.all([
+    env.DB.prepare(`SELECT id, data, active FROM products ${admin ? '' : 'WHERE active = 1'} ORDER BY position, id`).all(),
+    getSettings(env),
+  ]);
+  return { products: rows.results.map(r => ({ ...JSON.parse(r.data), id: r.id, active: !!r.active })), settings };
+}
+
+function cleanProduct(p) {
+  if (!p || typeof p !== 'object') fail(400, 'Producto inválido.');
+  const id = str(p.id, 100) || crypto.randomUUID();
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) fail(400, 'Identificador inválido.');
+  const name = str(p.name, 80); if (!name) fail(400, 'Escribí un nombre.');
+  const category = CATEGORIES.includes(p.category) ? p.category : fail(400, 'Elegí una categoría.');
+  const price = Math.round(Number(p.price));
+  if (!Number.isSafeInteger(price) || price <= 0 || price > 100000000) fail(400, 'Revisá el precio.');
+  return { id, name, category, description: str(p.description, 300), price, image: String(p.image || 'pancho'), featured: !!p.featured, active: p.active !== false };
+}
+
+async function saveImage(env, id, image) {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(image);
+  if (!m) {
+    if (BUILTIN_IMAGES.includes(image) || /^\/api\/img\/[A-Za-z0-9_-]+$/.test(image)) return image;
+    fail(400, 'Foto inválida.');
+  }
+  const bytes = unb64(m[2]);
+  if (bytes.length > MAX_IMAGE) fail(413, 'La foto es demasiado grande.');
+  const key = `${id}-${now().toString(36)}`;
+  await env.DB.prepare('INSERT INTO images (key, type, data, created) VALUES (?, ?, ?, ?)').bind(key, m[1], bytes, now()).run();
+  return `/api/img/${key}`;
+}
+
+async function oldImageKey(env, id) {
+  const row = await env.DB.prepare('SELECT data FROM products WHERE id = ?').bind(id).first();
+  const img = row ? JSON.parse(row.data).image || '' : '';
+  return (/^\/api\/img\/([A-Za-z0-9_-]+)$/.exec(img) || [])[1] || null;
+}
+
+function cleanSettings(s, cur) {
+  s = s && typeof s === 'object' ? s : {};
+  const phone = String(s.phone ?? cur.phone).replace(/\D/g, '');
+  if (!/^[0-9]{10,15}$/.test(phone)) fail(400, 'El WhatsApp tiene que tener entre 10 y 15 números (con código de país, ej. 5492901618284).');
+  const hours = s.hours === undefined ? cur.hours : s.hours;
+  if (!Array.isArray(hours) || hours.length !== 7 || hours.some(h => h !== null && !(Array.isArray(h) && h.length === 2 && Number.isInteger(h[0]) && Number.isInteger(h[1]) && h[0] >= 0 && h[0] < 1440 && h[1] > h[0] && h[1] <= h[0] + 1440))) fail(400, 'Revisá el horario: cada día necesita una hora de apertura y una de cierre.');
+  const status = ['auto', 'open', 'closed'].includes(s.status) ? s.status : (s.status === undefined ? cur.status : fail(400, 'Estado inválido.'));
+  let deliveryFee = s.deliveryFee === undefined ? cur.deliveryFee : s.deliveryFee;
+  if (deliveryFee === '' || deliveryFee === null) deliveryFee = null;
+  else { deliveryFee = Math.round(Number(deliveryFee)); if (!Number.isSafeInteger(deliveryFee) || deliveryFee < 0 || deliveryFee > 1000000) fail(400, 'Revisá el costo de envío.'); }
+  const banners = (s.banners === undefined ? cur.banners : s.banners);
+  if (!Array.isArray(banners) || banners.length !== 2) fail(400, 'Promociones inválidas.');
+  return {
+    phone, address: str(s.address ?? cur.address, 150), instagram: str(s.instagram ?? cur.instagram, 40).replace(/^@/, '').replace(/[^A-Za-z0-9._]/g, ''),
+    hours, hoursConfirmed: s.hoursConfirmed === undefined ? !!cur.hoursConfirmed : !!s.hoursConfirmed, status,
+    notice: str(s.notice ?? cur.notice, 140), deliveryFee, whatsappOrders: s.whatsappOrders === undefined ? cur.whatsappOrders !== false : s.whatsappOrders !== false,
+    banners: banners.map(b => ({ title: str(b?.title, 40), text: str(b?.text, 120) })),
+  };
+}
+
+async function api(req, env, url) {
+  const path = url.pathname.replace(/^\/api\//, '');
+  const m = req.method;
+  await ensureReady(env);
+
+  if (m === 'GET' && path === 'catalog') return json(req, await catalog(env, false));
+
+  if (m === 'GET' && path.startsWith('img/')) {
+    const key = path.slice(4);
+    if (!/^[A-Za-z0-9_-]{1,140}$/.test(key)) fail(404, 'No encontrada.');
+    const row = await env.DB.prepare('SELECT type, data FROM images WHERE key = ?').bind(key).first();
+    if (!row) fail(404, 'No encontrada.');
+    return new Response(new Uint8Array(row.data), { headers: { 'Content-Type': row.type, 'Cache-Control': 'public, max-age=31536000, immutable', ...cors(req) } });
+  }
+
+  if (m === 'POST' && path === 'order') {
+    const ip = 'o:' + (req.headers.get('CF-Connecting-IP') || 'local');
+    const since = now() - 15 * 60 * 1000;
+    const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM attempts WHERE ip = ? AND at > ?').bind(ip, since).first();
+    if (n >= MAX_ORDERS) fail(429, 'Hiciste muchos pedidos seguidos. Esperá unos minutos o escribí al local por WhatsApp.');
+    const o = await body(req);
+    const name = str(o.name, 80), mode = o.mode === 'envio' ? 'envio' : 'retiro', address = str(o.address, 150), notes = str(o.notes, 300);
+    const phone = String(o.phone || '').replace(/\D/g, '').slice(0, 15);
+    if (!name) fail(400, 'Escribí tu nombre.');
+    if (phone.length < 8) fail(400, 'Escribí tu número de WhatsApp para que el local te confirme el pedido.');
+    if (mode === 'envio' && !address) fail(400, 'Escribí la dirección de entrega.');
+    const wanted = (Array.isArray(o.items) ? o.items : []).slice(0, 40);
+    if (!wanted.length) fail(400, 'El pedido está vacío.');
+    const { products, settings } = await catalog(env, false);
+    const items = wanted.map(w => {
+      const p = products.find(p => p.id === w?.id);
+      const qty = Math.round(Number(w?.qty));
+      if (!p) fail(409, 'Un producto de tu pedido cambió o ya no está disponible. Revisá el carrito.');
+      if (!(qty >= 1 && qty <= 50)) fail(400, 'Revisá las cantidades.');
+      return { id: p.id, name: p.name, price: p.price, qty };
+    });
+    const delivery = mode === 'envio' ? (Number.isSafeInteger(settings.deliveryFee) ? settings.deliveryFee : null) : 0;   // null = a confirmar
+    const total = items.reduce((a, x) => a + x.price * x.qty, 0) + (delivery || 0);
+    const res = await env.DB.prepare('INSERT INTO orders (created, name, phone, mode, address, notes, items, total, delivery) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
+      .bind(now(), name, phone, mode, mode === 'envio' ? address : '', notes, JSON.stringify(items), total, delivery).first();
+    await env.DB.batch([env.DB.prepare('INSERT INTO attempts (ip, at) VALUES (?, ?)').bind(ip, now()), env.DB.prepare('DELETE FROM attempts WHERE at < ?').bind(since), env.DB.prepare('DELETE FROM orders WHERE created < ?').bind(now() - ORDER_DAYS * 86400000)]);
+    return json(req, { id: res.id, total, delivery, whatsapp: settings.whatsappOrders !== false, phone: settings.phone });
+  }
+
+  if (m === 'POST' && path === 'login') {
+    const ip = req.headers.get('CF-Connecting-IP') || 'local';
+    const since = now() - 15 * 60 * 1000;
+    const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM attempts WHERE ip = ? AND at > ?').bind(ip, since).first();
+    if (n >= MAX_ATTEMPTS) fail(429, 'Demasiados intentos. Probá de nuevo en 15 minutos.');
+    const { password } = await body(req);
+    const auth = await env.DB.prepare('SELECT salt, hash FROM auth WHERE id = 1').first();
+    if (!auth || !same(await hashPassword(String(password || ''), unb64(auth.salt)), auth.hash)) {
+      await env.DB.batch([env.DB.prepare('INSERT INTO attempts (ip, at) VALUES (?, ?)').bind(ip, now()), env.DB.prepare('DELETE FROM attempts WHERE at < ?').bind(since)]);
+      fail(401, 'Contraseña incorrecta.');
+    }
+    const t = token();
+    await env.DB.batch([env.DB.prepare('INSERT INTO sessions (token, expires) VALUES (?, ?)').bind(t, now() + SESSION_DAYS * 86400000), env.DB.prepare('DELETE FROM sessions WHERE expires < ?').bind(now())]);
+    return json(req, { token: t });
+  }
+
+  if (m === 'POST' && path === 'logout') {
+    const t = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+    if (t) await env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(t).run();
+    return json(req, { ok: true });
+  }
+
+  if (!path.startsWith('admin/')) fail(404, 'No encontrado.');
+  const session = await requireOwner(req, env);
+
+  if (m === 'GET' && path === 'admin/catalog') return json(req, await catalog(env, true));
+
+  if (m === 'PUT' && path === 'admin/product') {
+    const p = cleanProduct((await body(req)).product);
+    const old = await oldImageKey(env, p.id);
+    p.image = await saveImage(env, p.id, p.image);
+    const exists = await env.DB.prepare('SELECT position FROM products WHERE id = ?').bind(p.id).first();
+    const position = exists ? exists.position : ((await env.DB.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM products').first()).p);
+    const stmts = [env.DB.prepare('INSERT INTO products (id, data, active, position) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, active = excluded.active').bind(p.id, JSON.stringify(p), p.active ? 1 : 0, position)];
+    if (old && p.image !== `/api/img/${old}`) stmts.push(env.DB.prepare('DELETE FROM images WHERE key = ?').bind(old));
+    await env.DB.batch(stmts);
+    return json(req, await catalog(env, true));
+  }
+
+  if (m === 'DELETE' && path.startsWith('admin/product/')) {
+    const id = decodeURIComponent(path.slice('admin/product/'.length));
+    if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) fail(400, 'Identificador inválido.');
+    const old = await oldImageKey(env, id);
+    const stmts = [env.DB.prepare('DELETE FROM products WHERE id = ?').bind(id)];
+    if (old) stmts.push(env.DB.prepare('DELETE FROM images WHERE key = ?').bind(old));
+    await env.DB.batch(stmts);
+    return json(req, await catalog(env, true));
+  }
+
+  if (m === 'PUT' && path === 'admin/settings') {
+    const cur = await getSettings(env);
+    const next = cleanSettings((await body(req)).settings, cur);
+    await env.DB.prepare('INSERT INTO settings (id, data) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data').bind(JSON.stringify(next)).run();
+    return json(req, await catalog(env, true));
+  }
+
+  if (m === 'GET' && path === 'admin/orders') {
+    await env.DB.prepare('DELETE FROM orders WHERE created < ?').bind(now() - ORDER_DAYS * 86400000).run();
+    const row = r => ({ ...r, items: JSON.parse(r.items) });
+    const [pending, done] = await Promise.all([
+      env.DB.prepare("SELECT * FROM orders WHERE status IN ('pendiente', 'confirmado') ORDER BY created").all(),
+      env.DB.prepare("SELECT * FROM orders WHERE status IN ('entregado', 'cancelado') ORDER BY done_at DESC LIMIT 60").all(),
+    ]);
+    return json(req, { pending: pending.results.map(row), done: done.results.map(row) });
+  }
+
+  if (m === 'PUT' && path.startsWith('admin/order/')) {
+    const id = Number(path.slice('admin/order/'.length));
+    const { status, delivery, eta } = await body(req);
+    if (!Number.isSafeInteger(id) || !['pendiente', 'confirmado', 'entregado', 'cancelado'].includes(status)) fail(400, 'Datos inválidos.');
+    const o = await env.DB.prepare('SELECT items, mode, delivery FROM orders WHERE id = ?').bind(id).first();
+    if (!o) fail(404, 'Pedido no encontrado.');
+    if (status === 'confirmado') {
+      let d = o.mode === 'envio' ? o.delivery : 0;
+      if (o.mode === 'envio' && delivery !== undefined && delivery !== null && delivery !== '') {
+        d = Math.round(Number(delivery)); if (!Number.isSafeInteger(d) || d < 0 || d > 1000000) fail(400, 'Revisá el costo de envío.');
+      }
+      const total = JSON.parse(o.items).reduce((a, x) => a + x.price * x.qty, 0) + (d || 0);
+      await env.DB.prepare('UPDATE orders SET status = ?, delivery = ?, total = ?, eta = ?, confirmed_at = ?, done_at = NULL WHERE id = ?').bind(status, d, total, str(eta, 60), now(), id).run();
+    } else {
+      await env.DB.prepare('UPDATE orders SET status = ?, done_at = ? WHERE id = ?').bind(status, status === 'pendiente' ? null : now(), id).run();
+    }
+    return json(req, { ok: true });
+  }
+
+  if (m === 'POST' && path === 'admin/password') {
+    const { current, next } = await body(req);
+    const auth = await env.DB.prepare('SELECT salt, hash FROM auth WHERE id = 1').first();
+    if (!auth || !same(await hashPassword(String(current || ''), unb64(auth.salt)), auth.hash)) fail(401, 'La contraseña actual no es correcta.');
+    if (String(next || '').length < 8) fail(400, 'La nueva contraseña tiene que tener al menos 8 caracteres.');
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    await env.DB.batch([
+      env.DB.prepare('UPDATE auth SET salt = ?, hash = ? WHERE id = 1').bind(b64(salt), await hashPassword(String(next), salt)),
+      env.DB.prepare('DELETE FROM sessions WHERE token <> ?').bind(session),
+    ]);
+    return json(req, { ok: true });
+  }
+
+  fail(404, 'No encontrado.');
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (url.pathname.startsWith('/api/')) {
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
+      try { return await api(req, env, url); }
+      catch (e) {
+        if (e instanceof HttpError) return json(req, { error: e.message }, e.status);
+        console.error(e);
+        return json(req, { error: 'Error del servidor. Probá de nuevo.' }, 500);
+      }
+    }
+    return env.ASSETS.fetch(req);
+  },
+};

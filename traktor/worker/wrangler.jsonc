@@ -1,0 +1,19 @@
+{
+  // Traktor: la tienda (carpeta traktor/) + la API (/api/*) + el panel (#admin) en un solo Worker.
+  "name": "traktor",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "..",
+    "binding": "ASSETS",
+    "not_found_handling": "none"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "traktor", "database_id": "b32a4843-07be-42c5-8654-3dd7dca30264" }
+  ],
+  "routes": [
+    { "pattern": "traktor.zenix.com.ar", "custom_domain": true }
+  ],
+  "workers_dev": true,
+  "observability": { "enabled": true }
+}
