@@ -34,7 +34,7 @@
 .ta-wrap{max-width:980px;margin:auto;padding:16px 16px 90px}
 .ta-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
 .ta-top h1{font-size:22px;letter-spacing:-.5px}.ta-top small{display:block;color:var(--muted);font-size:12px;font-weight:400;letter-spacing:0}
-.ta-tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;position:sticky;top:0;background:var(--paper);z-index:2}
+.ta-tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0 10px;position:sticky;top:0;background:var(--paper);z-index:2}
 .ta-tab{white-space:nowrap;border:1px solid var(--line);background:var(--tcard);color:var(--text);border-radius:999px;padding:11px 16px;font-weight:700;font-size:14px;cursor:pointer;position:relative}
 .ta-tab.on{background:var(--orange);border-color:var(--orange);color:#fff}
 .ta-dot{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:10px;background:#fff;color:var(--orange);font-size:11px;font-weight:800;margin-left:6px;padding:0 5px}
@@ -149,18 +149,33 @@ ${env ? `<label>Costo de envío ($)<input name="delivery" type="number" min="0" 
     else if (o.status === 'confirmado') actions = `<a class="ta-btn green sm" target="_blank" rel="noopener noreferrer" href="${waConfirm(o)}">Avisar por WhatsApp</a> <button class="ta-btn sm" data-act="order" data-status="entregado" data-id="${o.id}">Marcar entregado</button> <button class="ta-btn danger sm" data-act="order" data-status="cancelado" data-id="${o.id}">Cancelar</button>`;
     else actions = `<button class="ta-btn soft sm" data-act="order" data-status="pendiente" data-id="${o.id}">Volver a pendiente</button>`;
     return `<div class="ta-card"><div class="ta-row"><strong>#${o.id} · ${esc(o.name)}</strong><span class="ta-chip ${chip[0]}">${chip[1]}</span></div>
-<div class="ta-muted">${when} · ${env ? 'Envío' : 'Retiro en el local'} · <a href="https://wa.me/${esc(o.phone)}" target="_blank" rel="noopener noreferrer">${esc(o.phone)}</a></div>
+<div class="ta-muted">${when}${o.done_at ? (o.status === 'entregado' ? ' · Entregado ' : ' · Cancelado ') + new Date(o.done_at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''} · ${env ? 'Envío' : 'Retiro en el local'} · <a href="https://wa.me/${esc(o.phone)}" target="_blank" rel="noopener noreferrer">${esc(o.phone)}</a></div>
 ${env ? `<div style="margin-top:6px">📍 ${esc(o.address)}</div>` : ''}
 <ul class="ta-lines">${o.items.map(i => `<li>${i.qty} × ${esc(i.name)} <span class="ta-muted">${money(i.price * i.qty)}</span></li>`).join('')}</ul>
 ${o.notes ? `<div class="ta-muted">📝 ${esc(o.notes)}</div>` : ''}
 <div class="ta-row" style="margin-top:8px"><strong>Total ${money(o.total)}${env && o.delivery == null ? ' <span class="ta-muted">+ envío a confirmar</span>' : ''}</strong><span class="ta-muted">${o.eta ? '⏱ ' + esc(o.eta) : ''}</span></div>
 <div style="margin-top:10px">${actions}</div></div>`;
   }
+  function statsHtml() {
+    const s = orders.stats; if (!s) return '';
+    const card = (t, v, sub) => `<div class="ta-card" style="margin:0;padding:12px"><div class="ta-muted">${t}</div><div style="font-size:21px;font-weight:800;letter-spacing:-.5px;margin-top:2px">${money(v.total)}</div><div class="ta-muted">${sub}</div></div>`;
+    const cnt = n => n + (n === 1 ? ' pedido' : ' pedidos');
+    const max = Math.max(1, ...s.days.map(d => d.total));
+    const dn = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
+    return `<div class="ta-card"><div class="ta-row"><strong>Plata que entró por la página</strong><span class="ta-muted">Cuenta los pedidos entregados</span></div>
+<div class="ta-grid" style="margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">${card('Hoy', s.today, cnt(s.today.n))}${card('Últimos 7 días', s.week, cnt(s.week.n))}${card('Este mes', s.month, cnt(s.month.n))}${card('Total acumulado', s.all, cnt(s.all.n))}</div>
+<div class="ta-row" style="margin-top:10px"><span class="ta-muted">Por cobrar (confirmados, sin entregar)</span><strong>${money(s.toCollect.total)} <span class="ta-muted" style="font-weight:400">· ${cnt(s.toCollect.n)}</span></strong></div>
+<div style="display:flex;gap:4px;align-items:flex-end;height:64px;margin-top:12px" role="img" aria-label="Ventas de los últimos 14 días">${s.days.map(d => `<div title="${d.day}: ${money(d.total)}" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%"><div style="width:100%;border-radius:4px 4px 0 0;background:var(--orange);opacity:${d.total ? 1 : .18};height:${Math.max(4, Math.round(d.total / max * 52))}px"></div><span class="ta-muted" style="font-size:10px;margin-top:2px">${dn[new Date(d.day + 'T12:00:00Z').getUTCDay()]}</span></div>`).join('')}</div>
+<p class="ta-muted" style="margin-top:8px">Los totales se conservan aunque los pedidos viejos se borren a los 90 días. El envío a confirmar se suma cuando lo confirmás.</p></div>`;
+  }
   function ordersView() {
-    const list = view === 'pending' ? orders.pending : orders.done;
-    return `<div class="ta-row" style="margin-bottom:10px"><div style="display:flex;gap:6px"><button class="ta-btn ${view === 'pending' ? '' : 'soft'} sm" data-view="pending">Activos (${orders.pending.length})</button><button class="ta-btn ${view === 'done' ? '' : 'soft'} sm" data-view="done">Historial</button></div><button class="ta-btn out sm" data-act="reload-orders">Actualizar</button></div>
-${list.length ? list.map(orderCard).join('') : `<div class="ta-card ta-muted" style="text-align:center;padding:30px">${view === 'pending' ? 'No hay pedidos pendientes. Cuando llegue uno suena un aviso.' : 'Todavía no hay pedidos entregados o cancelados.'}</div>`}
-<p class="ta-muted">Los pedidos se borran solos a los 90 días.</p>`;
+    const done = orders.done.filter(o => o.status === 'entregado'), canc = orders.done.filter(o => o.status === 'cancelado');
+    const list = view === 'pending' ? orders.pending : view === 'delivered' ? done : canc;
+    const tabBtn = (k, t, n) => `<button class="ta-btn ${view === k ? '' : 'soft'} sm" data-view="${k}">${t} (${n})</button>`;
+    const empty = { pending: 'No hay pedidos pendientes. Cuando llegue uno suena un aviso.', delivered: 'Todavía no hay pedidos entregados.', cancelled: 'No hay pedidos cancelados.' }[view];
+    return `${statsHtml()}<div class="ta-row" style="margin-bottom:10px"><div style="display:flex;gap:6px;flex-wrap:wrap">${tabBtn('pending', 'Activos', orders.pending.length)}${tabBtn('delivered', 'Entregados', done.length)}${tabBtn('cancelled', 'Cancelados', canc.length)}</div><button class="ta-btn out sm" data-act="reload-orders">Actualizar</button></div>
+${list.length ? list.map(orderCard).join('') : `<div class="ta-card ta-muted" style="text-align:center;padding:30px">${empty}</div>`}
+<p class="ta-muted">Los pedidos se borran solos a los 90 días; el total de ventas no.</p>`;
   }
 
   /* Productos */
@@ -281,7 +296,7 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
   async function save(fn, okMsg) {
-    busy = true; render();
+    busy = true; notify(''); render();
     try { await fn(); notify(okMsg); dirtyStore = true; } catch (e) { notify(e.message, true); }
     busy = false; render();
   }

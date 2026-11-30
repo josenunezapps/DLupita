@@ -36,6 +36,7 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS attempts_ip ON attempts (ip, at)',
   "CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pendiente', name TEXT NOT NULL, phone TEXT NOT NULL, mode TEXT NOT NULL, address TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', items TEXT NOT NULL, total INTEGER NOT NULL, delivery INTEGER, eta TEXT NOT NULL DEFAULT '', confirmed_at INTEGER, done_at INTEGER)",
   'CREATE INDEX IF NOT EXISTS orders_status ON orders (status, created)',
+  'CREATE TABLE IF NOT EXISTS sales (day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0)',
   ...PUSH_SCHEMA,
 ];
 
@@ -68,6 +69,7 @@ const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const token = (n = 32) => b64(crypto.getRandomValues(new Uint8Array(n))).replace(/[+/=]/g, '').slice(0, n);
 const now = () => Date.now();
+const dayOf = ts => new Date(ts - 3 * 3600000).toISOString().slice(0, 10);   // día en Ushuaia (UTC-3)
 
 function cors(req) {
   const o = req.headers.get('Origin') || '';
@@ -92,6 +94,13 @@ function ensureReady(env) {
   // Crea las tablas y carga los datos de ejemplo una sola vez por instancia del Worker.
   return ready ??= (async () => {
     await env.DB.batch(SCHEMA.map(s => env.DB.prepare(s)));
+    // Libro de ventas: suma lo entregado por día y NO se borra con los pedidos viejos. Se arma una vez con lo ya entregado.
+    if (!(await env.DB.prepare("SELECT 1 AS x FROM kv WHERE k = 'sales_bf'").first())) {
+      await env.DB.batch([
+        env.DB.prepare("INSERT OR REPLACE INTO sales (day, n, total) SELECT strftime('%Y-%m-%d', (done_at / 1000) - 10800, 'unixepoch'), COUNT(*), SUM(total) FROM orders WHERE status = 'entregado' AND done_at IS NOT NULL GROUP BY 1"),
+        env.DB.prepare("INSERT OR IGNORE INTO kv (k, v) VALUES ('sales_bf', '1')"),
+      ]);
+    }
     const has = await env.DB.prepare('SELECT 1 AS x FROM settings WHERE id = 1').first();
     if (!has) {
       await env.DB.batch([
@@ -178,6 +187,17 @@ function cleanSettings(s, cur) {
     notice: str(s.notice ?? cur.notice, 140), deliveryFee, whatsappOrders: s.whatsappOrders === undefined ? cur.whatsappOrders !== false : s.whatsappOrders !== false,
     banners: banners.map(b => ({ title: str(b?.title, 40), text: str(b?.text, 120) })),
   };
+}
+
+
+async function stats(env) {
+  const t = now(), today = dayOf(t), from7 = dayOf(t - 6 * 86400000), month = today.slice(0, 7);
+  const { results } = await env.DB.prepare('SELECT day, n, total FROM sales').all();
+  const sum = f => results.filter(f).reduce((a, r) => ({ n: a.n + r.n, total: a.total + r.total }), { n: 0, total: 0 });
+  const days = [];
+  for (let i = 13; i >= 0; i--) { const d = dayOf(t - i * 86400000), r = results.find(x => x.day === d); days.push({ day: d, n: r ? r.n : 0, total: r ? r.total : 0 }); }
+  const tc = await env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(total), 0) AS total FROM orders WHERE status = 'confirmado'").first();
+  return { today: sum(r => r.day === today), week: sum(r => r.day >= from7), month: sum(r => r.day.startsWith(month)), all: sum(() => true), days, toCollect: { n: tc.n, total: tc.total } };
 }
 
 async function api(req, env, url, ctx) {
@@ -287,26 +307,29 @@ async function api(req, env, url, ctx) {
     const row = r => ({ ...r, items: JSON.parse(r.items) });
     const [pending, done] = await Promise.all([
       env.DB.prepare("SELECT * FROM orders WHERE status IN ('pendiente', 'confirmado') ORDER BY created").all(),
-      env.DB.prepare("SELECT * FROM orders WHERE status IN ('entregado', 'cancelado') ORDER BY done_at DESC LIMIT 60").all(),
+      env.DB.prepare("SELECT * FROM orders WHERE status IN ('entregado', 'cancelado') ORDER BY done_at DESC LIMIT 150").all(),
     ]);
-    return json(req, { pending: pending.results.map(row), done: done.results.map(row) });
+    return json(req, { pending: pending.results.map(row), done: done.results.map(row), stats: await stats(env) });
   }
 
   if (m === 'PUT' && path.startsWith('admin/order/')) {
     const id = Number(path.slice('admin/order/'.length));
     const { status, delivery, eta } = await body(req);
     if (!Number.isSafeInteger(id) || !['pendiente', 'confirmado', 'entregado', 'cancelado'].includes(status)) fail(400, 'Datos inválidos.');
-    const o = await env.DB.prepare('SELECT items, mode, delivery FROM orders WHERE id = ?').bind(id).first();
+    const o = await env.DB.prepare('SELECT items, mode, delivery, status, total, done_at FROM orders WHERE id = ?').bind(id).first();
     if (!o) fail(404, 'Pedido no encontrado.');
+    const ledger = [];     // libro de ventas: lo entregado suma; si se revierte, resta
+    if (o.status === 'entregado' && status !== 'entregado' && o.done_at) ledger.push(env.DB.prepare('UPDATE sales SET n = n - 1, total = total - ? WHERE day = ?').bind(o.total, dayOf(o.done_at)));
+    if (status === 'entregado' && o.status !== 'entregado') ledger.push(env.DB.prepare('INSERT INTO sales (day, n, total) VALUES (?, 1, ?) ON CONFLICT(day) DO UPDATE SET n = n + 1, total = total + excluded.total').bind(dayOf(now()), o.total));
     if (status === 'confirmado') {
       let d = o.mode === 'envio' ? o.delivery : 0;
       if (o.mode === 'envio' && delivery !== undefined && delivery !== null && delivery !== '') {
         d = Math.round(Number(delivery)); if (!Number.isSafeInteger(d) || d < 0 || d > 1000000) fail(400, 'Revisá el costo de envío.');
       }
       const total = JSON.parse(o.items).reduce((a, x) => a + x.price * x.qty, 0) + (d || 0);
-      await env.DB.prepare('UPDATE orders SET status = ?, delivery = ?, total = ?, eta = ?, confirmed_at = ?, done_at = NULL WHERE id = ?').bind(status, d, total, str(eta, 60), now(), id).run();
+      await env.DB.batch([...ledger, env.DB.prepare('UPDATE orders SET status = ?, delivery = ?, total = ?, eta = ?, confirmed_at = ?, done_at = NULL WHERE id = ?').bind(status, d, total, str(eta, 60), now(), id)]);
     } else {
-      await env.DB.prepare('UPDATE orders SET status = ?, done_at = ? WHERE id = ?').bind(status, status === 'pendiente' ? null : now(), id).run();
+      await env.DB.batch([...ledger, env.DB.prepare('UPDATE orders SET status = ?, done_at = ? WHERE id = ?').bind(status, status === 'pendiente' ? null : now(), id)]);
     }
     return json(req, { ok: true });
   }
