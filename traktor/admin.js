@@ -184,8 +184,8 @@ ${list.length ? list.map(orderCard).join('') : `<div class="ta-card ta-muted" st
     const q = search.trim().toLowerCase();
     const list = data.products.filter(p => !q || (p.name + ' ' + p.category).toLowerCase().includes(q));
     return `<div class="ta-row" style="margin-bottom:10px"><input id="psearch" type="search" placeholder="Buscar producto…" value="${esc(search)}" style="flex:1;margin:0;min-width:160px"><button class="ta-btn" data-act="new-product">+ Nuevo producto</button></div>
-${list.map(p => `<div class="ta-card"><div class="ta-prod ${p.active ? '' : 'paused'}"><img src="${esc(imgSrc(p.image))}" alt=""><div><strong>${esc(p.name)}</strong><div class="ta-muted">${esc(p.category)} · ${money(p.price)}</div><div>${p.featured ? '<span class="ta-chip pend">Destacado</span> ' : ''}${p.active ? '' : '<span class="ta-chip off">Pausado</span>'}</div></div>
-<div style="display:flex;flex-direction:column;gap:6px"><button class="ta-btn sm" data-act="edit" data-id="${esc(p.id)}">Editar</button><button class="ta-btn soft sm" data-act="toggle" data-id="${esc(p.id)}">${p.active ? 'Pausar' : 'Activar'}</button></div></div></div>`).join('') || '<div class="ta-card ta-muted" style="text-align:center;padding:24px">No hay productos.</div>'}`;
+${list.map(p => `<div class="ta-card"><div class="ta-prod ${p.active ? '' : 'paused'}"><img src="${esc(imgSrc(p.image))}" alt=""><div><strong>${esc(p.name)}</strong><div class="ta-muted">${esc(p.category)} · ${money(p.price)}</div><div>${p.featured ? '<span class="ta-chip pend">Destacado</span> ' : ''}${p.soldOut ? '<span class="ta-chip off">Sin stock</span> ' : ''}${p.active ? '' : '<span class="ta-chip off">Oculto</span>'}</div></div>
+<div style="display:flex;flex-direction:column;gap:6px"><button class="ta-btn sm" data-act="edit" data-id="${esc(p.id)}">Editar</button><button class="ta-btn soft sm" data-act="stock" data-id="${esc(p.id)}">${p.soldOut ? 'Hay stock' : 'Sin stock'}</button><button class="ta-btn soft sm" data-act="toggle" data-id="${esc(p.id)}">${p.active ? 'Ocultar' : 'Mostrar'}</button></div></div></div>`).join('') || '<div class="ta-card ta-muted" style="text-align:center;padding:24px">No hay productos.</div>'}`;
   }
   function productForm(p) {
     const isNew = !data.products.some(x => x.id === p.id);
@@ -198,7 +198,8 @@ ${list.map(p => `<div class="ta-card"><div class="ta-prod ${p.active ? '' : 'pau
 ${String(p.image).startsWith('data:') || String(p.image).startsWith('/api/') ? `<button type="button" class="ta-photo on" aria-label="Foto actual"><img src="${esc(imgSrc(p.image))}" alt=""></button>` : ''}</div>
 <label>…o subí una foto propia<input id="photoFile" type="file" accept="image/*"></label>
 <div class="ta-check"><input id="f_feat" name="featured" type="checkbox" ${p.featured ? 'checked' : ''}><label for="f_feat" style="margin:0">Destacado (aparece en la portada, hasta 6)</label></div>
-<div class="ta-check"><input id="f_act" name="active" type="checkbox" ${p.active ? 'checked' : ''}><label for="f_act" style="margin:0">Visible en la tienda</label></div>
+<div class="ta-check"><input id="f_so" name="soldOut" type="checkbox" ${p.soldOut ? 'checked' : ''}><label for="f_so" style="margin:0">Sin stock (se ve gris en la tienda y no se puede pedir)</label></div>
+<div class="ta-check"><input id="f_act" name="active" type="checkbox" ${p.active ? 'checked' : ''}><label for="f_act" style="margin:0">Visible en la tienda (destildalo para ocultar la tarjeta)</label></div>
 <div class="ta-row" style="margin-top:16px"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ta-btn" type="submit" ${busy ? 'disabled' : ''}>${busy ? 'Guardando…' : 'Guardar'}</button><button class="ta-btn soft" type="button" data-act="cancel-edit">Cancelar</button></div>
 ${isNew ? '' : `<button class="ta-btn danger sm" type="button" data-act="delete" data-id="${esc(p.id)}">${p.__del ? '¿Seguro? Tocá de nuevo' : 'Eliminar'}</button>`}</div></form>`;
   }
@@ -228,13 +229,15 @@ ${DAY_ORDER.map(d => { const w = s.hours[d]; return `<div class="ta-day"><div cl
   /* Ofertas */
   function readOffers() {
     const f = root.querySelector('form[data-form=offers]'); if (!f || !offerDraft) return;
-    offerDraft = offerDraft.map((o, i) => ({ title: f.elements['t' + i].value, text: f.elements['x' + i].value, price: f.elements['p' + i].value, until: f.elements['u' + i].value }));
+    offerDraft = offerDraft.map((o, i) => ({ title: f.elements['t' + i].value, text: f.elements['x' + i].value, price: f.elements['p' + i].value, until: f.elements['u' + i].value, image: o.image || '' }));
   }
   function offersView() {
-    if (!offerDraft) offerDraft = (data.settings.offers || []).map(o => ({ ...o, price: o.price ?? '' }));
+    if (!offerDraft) offerDraft = (data.settings.offers || []).map(o => ({ ...o, price: o.price ?? '', image: o.image || '' }));
     const today = new Date(), iso = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
     return `<form data-form="offers"><div class="ta-card"><h2 class="ta-h" style="margin-top:0">Ofertas</h2><p class="ta-muted">Aparecen en la tienda con un cartel destacado y se ocultan solas cuando pasa la fecha de vencimiento. Hasta 6.</p></div>
 ${offerDraft.map((o, i) => `<div class="ta-card"><div class="ta-row"><strong>Oferta ${i + 1}</strong>${o.until && o.until < iso ? '<span class="ta-chip off">Vencida</span>' : ''}<button class="ta-btn danger sm" type="button" data-act="offer-del" data-i="${i}">Quitar</button></div>
+<div class="ta-row" style="margin-top:10px;align-items:flex-start">${o.image ? `<img src="${esc(imgSrc(o.image))}" alt="" style="width:120px;height:75px;object-fit:cover;border-radius:10px">` : '<div class="ta-muted" style="width:120px;height:75px;border:1px dashed var(--line);border-radius:10px;display:grid;place-items:center;font-size:12px">Sin foto</div>'}
+<div style="flex:1;min-width:180px"><label style="margin-top:0">Foto de la oferta (opcional)<input type="file" accept="image/*" data-offer-photo="${i}"></label>${o.image ? `<button class="ta-btn soft sm" type="button" data-act="offer-nophoto" data-i="${i}" style="margin-top:6px">Quitar foto</button>` : ''}</div></div>
 <label>Título<input name="t${i}" type="text" maxlength="60" required value="${esc(o.title)}" placeholder="Ej: Pancho + gaseosa"></label>
 <label>Detalle<input name="x${i}" type="text" maxlength="140" value="${esc(o.text)}" placeholder="Ej: Combo para llevar"></label>
 <div class="ta-grid"><label>Precio ($, opcional)<input name="p${i}" type="number" min="1" step="1" inputmode="numeric" value="${esc(o.price)}"></label>
@@ -316,7 +319,7 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
       return save(async () => { await call('admin/order/' + id, 'PUT', { status: 'confirmado', delivery: fd.get('delivery'), eta: fd.get('eta') }); confirming = null; orders = await call('admin/orders'); }, 'Pedido confirmado. Tocá “Avisar por WhatsApp” para escribirle al cliente.');
     }
     if (kind === 'product') {
-      const p = { ...editing, name: fd.get('name'), category: fd.get('category'), price: fd.get('price'), description: fd.get('description'), featured: fd.has('featured'), active: fd.has('active') };
+      const p = { ...editing, name: fd.get('name'), category: fd.get('category'), price: fd.get('price'), description: fd.get('description'), featured: fd.has('featured'), active: fd.has('active'), soldOut: fd.has('soldOut') };
       return save(async () => { data = await call('admin/product', 'PUT', { product: p }); editing = null; }, 'Producto guardado.');
     }
     if (kind === 'hours') {
@@ -331,7 +334,7 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
     }
     if (kind === 'offers') {
       readOffers();
-      return save(async () => { await settingsCall({ offers: offerDraft.map(o => ({ title: o.title, text: o.text, price: o.price === '' ? null : o.price, until: o.until })) }); offerDraft = null; }, 'Ofertas guardadas. Ya se ven en la tienda.');
+      return save(async () => { await settingsCall({ offers: offerDraft.map(o => ({ title: o.title, text: o.text, price: o.price === '' ? null : o.price, until: o.until, image: o.image || '' })) }); offerDraft = null; }, 'Ofertas guardadas. Ya se ven en la tienda.');
     }
     if (kind === 'promos') {
       return save(() => settingsCall({ banners: [{ title: fd.get('t0'), text: fd.get('p0') }, { title: fd.get('t1'), text: fd.get('p1') }] }), 'Promociones guardadas.');
@@ -346,6 +349,9 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
 
   async function onChange(e) {
     const t = e.target;
+    if (t.dataset && t.dataset.offerPhoto !== undefined && t.files[0]) {
+      try { readOffers(); const i = Number(t.dataset.offerPhoto); offerDraft[i].image = await shrink(t.files[0]); render(); } catch (err) { notify(err.message, true); render(); }
+    }
     if (t.id === 'photoFile' && t.files[0]) {
       try { editing.image = await shrink(t.files[0]); syncForm(); render(); } catch (err) { notify(err.message, true); render(); }
     }
@@ -354,7 +360,7 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
   // conserva lo escrito en el formulario de producto/horario al re-dibujar
   function syncForm() {
     const f = root.querySelector('form[data-form=product]');
-    if (f && editing) { const fd = new FormData(f); Object.assign(editing, { name: fd.get('name'), category: fd.get('category'), price: fd.get('price'), description: fd.get('description'), featured: fd.has('featured'), active: fd.has('active') }); }
+    if (f && editing) { const fd = new FormData(f); Object.assign(editing, { name: fd.get('name'), category: fd.get('category'), price: fd.get('price'), description: fd.get('description'), featured: fd.has('featured'), active: fd.has('active'), soldOut: fd.has('soldOut') }); }
   }
   function shrink(file) {
     return new Promise((resolve, reject) => {
@@ -383,7 +389,8 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
     if (act === 'push-on') return save(pushEnable, 'Avisos activados. Te mandamos uno de prueba en unos segundos.').then(() => call('admin/push/test', 'POST', {}).catch(() => {}));
     if (act === 'push-off') return save(pushDisable, 'Avisos desactivados en este dispositivo.');
     if (act === 'push-test') return save(async () => { const r = await call('admin/push/test', 'POST', {}); if (!r.sent) throw Error('No se pudo enviar. Probá desactivar y activar de nuevo.'); }, 'Aviso de prueba enviado.');
-    if (act === 'offer-add') { readOffers(); offerDraft.push({ title: '', text: '', price: '', until: '' }); render(); return; }
+    if (act === 'offer-add') { readOffers(); offerDraft.push({ title: '', text: '', price: '', until: '', image: '' }); render(); return; }
+    if (act === 'offer-nophoto') { readOffers(); offerDraft[Number(b.dataset.i)].image = ''; render(); return; }
     if (act === 'offer-del') { readOffers(); offerDraft.splice(Number(b.dataset.i), 1); render(); return; }
     if (act === 'confirm') { confirming = Number(id); render(); return; }
     if (act === 'cancel-confirm') { confirming = null; render(); return; }
@@ -392,7 +399,8 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
     if (act === 'edit') { editing = { ...data.products.find(p => p.id === id) }; notify(''); render(); return; }
     if (act === 'cancel-edit') { editing = null; render(); return; }
     if (act === 'pick-photo') { syncForm(); editing.image = b.dataset.key; render(); return; }
-    if (act === 'toggle') { const p = data.products.find(x => x.id === id); return save(async () => { data = await call('admin/product', 'PUT', { product: { ...p, active: !p.active } }); }, p.active ? 'Producto pausado.' : 'Producto activado.'); }
+    if (act === 'stock') { const p = data.products.find(x => x.id === id); return save(async () => { data = await call('admin/product', 'PUT', { product: { ...p, soldOut: !p.soldOut } }); }, p.soldOut ? 'Producto otra vez con stock.' : 'Producto marcado sin stock: se ve gris y no se puede pedir.'); }
+    if (act === 'toggle') { const p = data.products.find(x => x.id === id); return save(async () => { data = await call('admin/product', 'PUT', { product: { ...p, active: !p.active } }); }, p.active ? 'Producto oculto de la tienda.' : 'Producto visible de nuevo.'); }
     if (act === 'delete') {
       if (!editing.__del) { syncForm(); editing.__del = true; render(); return; }
       return save(async () => { data = await call('admin/product/' + encodeURIComponent(id), 'DELETE'); editing = null; }, 'Producto eliminado.');

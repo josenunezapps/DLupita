@@ -137,7 +137,7 @@ function cleanProduct(p) {
   const category = CATEGORIES.includes(p.category) ? p.category : fail(400, 'Elegí una categoría.');
   const price = Math.round(Number(p.price));
   if (!Number.isSafeInteger(price) || price <= 0 || price > 100000000) fail(400, 'Revisá el precio.');
-  return { id, name, category, description: str(p.description, 300), price, image: String(p.image || 'pancho'), featured: !!p.featured, active: p.active !== false };
+  return { id, name, category, description: str(p.description, 300), price, image: String(p.image || 'pancho'), featured: !!p.featured, active: p.active !== false, soldOut: !!p.soldOut };
 }
 
 async function saveImage(env, id, image) {
@@ -148,7 +148,7 @@ async function saveImage(env, id, image) {
   }
   const bytes = unb64(m[2]);
   if (bytes.length > MAX_IMAGE) fail(413, 'La foto es demasiado grande.');
-  const key = `${id}-${now().toString(36)}`;
+  const key = `${id}-${now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   await env.DB.prepare('INSERT INTO images (key, type, data, created) VALUES (?, ?, ?, ?)').bind(key, m[1], bytes, now()).run();
   return `/api/img/${key}`;
 }
@@ -179,7 +179,9 @@ function cleanSettings(s, cur) {
     if (until && !(/^\d{4}-\d{2}-\d{2}$/.test(until) && !Number.isNaN(Date.parse(until)))) fail(400, 'Revisá la fecha de vencimiento de “' + title + '”.');
     let price = o?.price; if (price === '' || price === null || price === undefined) price = null;
     else { price = Math.round(Number(price)); if (!Number.isSafeInteger(price) || price <= 0 || price > 100000000) fail(400, 'Revisá el precio de “' + title + '”.'); }
-    return { title, text: str(o?.text, 140), price, until };
+    const image = str(o?.image, 160);
+    if (image && !/^\/api\/img\/[A-Za-z0-9_-]{1,140}$/.test(image)) fail(400, 'Foto inválida en “' + title + '”.');
+    return { title, text: str(o?.text, 140), price, until, image };
   });
   return {
     offers, phone, address: str(s.address ?? cur.address, 150), instagram: str(s.instagram ?? cur.instagram, 40).replace(/^@/, '').replace(/[^A-Za-z0-9._]/g, ''),
@@ -233,6 +235,7 @@ async function api(req, env, url, ctx) {
       const p = products.find(p => p.id === w?.id);
       const qty = Math.round(Number(w?.qty));
       if (!p) fail(409, 'Un producto de tu pedido cambió o ya no está disponible. Revisá el carrito.');
+      if (p.soldOut) fail(409, `“${p.name}” está sin stock por ahora. Sacalo del carrito para continuar.`);
       if (!(qty >= 1 && qty <= 50)) fail(400, 'Revisá las cantidades.');
       return { id: p.id, name: p.name, price: p.price, qty };
     });
@@ -297,8 +300,15 @@ async function api(req, env, url, ctx) {
 
   if (m === 'PUT' && path === 'admin/settings') {
     const cur = await getSettings(env);
-    const next = cleanSettings((await body(req)).settings, cur);
+    const raw = (await body(req)).settings;
+    if (raw && Array.isArray(raw.offers) && raw.offers.length <= 6) {
+      raw.offers = await Promise.all(raw.offers.map(async o => (o && typeof o.image === 'string' && o.image.startsWith('data:') ? { ...o, image: await saveImage(env, 'offer', o.image) } : o)));
+    }
+    const next = cleanSettings(raw, cur);
     await env.DB.prepare('INSERT INTO settings (id, data) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data').bind(JSON.stringify(next)).run();
+    const keep = new Set(next.offers.map(o => o.image));     // borra las fotos de ofertas que ya no se usan
+    const gone = (cur.offers || []).map(o => (/^\/api\/img\/([A-Za-z0-9_-]+)$/.exec(o.image || '') || [])[1] && o.image).filter(i => i && !keep.has(i));
+    if (gone.length) await env.DB.batch(gone.map(i => env.DB.prepare('DELETE FROM images WHERE key = ?').bind(i.slice('/api/img/'.length))));
     return json(req, await catalog(env, true));
   }
 
