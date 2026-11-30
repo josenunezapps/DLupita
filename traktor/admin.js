@@ -12,7 +12,8 @@
   const toMin = v => { const m = /^(\d{1,2}):(\d{2})$/.exec(v || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
   const imgSrc = k => String(k).startsWith('/api/') ? API + k : ((window.TRAKTOR_IMAGES || {})[k] || (window.TRAKTOR_IMAGES || {}).pancho || '');
 
-  let pollSig = '', token = null; try { token = localStorage.getItem(TOKEN_KEY); } catch (e) {}
+  const unb64u = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - String(s).length % 4) % 4)), c => c.charCodeAt(0));
+  let pushSt = 'checking', pollSig = '', token = null; try { token = localStorage.getItem(TOKEN_KEY); } catch (e) {}
   const setToken = t => { token = t; try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch (e) {} };
   let root, data = null, orders = { pending: [], done: [] }, tab = 'pedidos', view = 'pending', search = '', editing = null, confirming = null, msg = '', timer = null, seen = null, dirtyStore = false, loginError = '', busy = false;
 
@@ -74,6 +75,43 @@
 
   const notify = (m, err) => { msg = m ? { m, err: !!err } : ''; };
   const msgHtml = () => msg ? `<div class="ta-msg ${msg.err ? 'err' : ''}" role="status">${esc(msg.m)}</div>` : '';
+
+  /* ---------- Avisos al celular (Web Push) ---------- */
+  async function pushReg() {
+    if (!('serviceWorker' in navigator) || location.protocol === 'file:') return null;
+    return (await navigator.serviceWorker.getRegistration()) || navigator.serviceWorker.register('sw.js');
+  }
+  async function pushCheck() {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) pushSt = /iphone|ipad|ipod/i.test(navigator.userAgent) ? 'ios' : 'unsupported';
+    else if (Notification.permission === 'denied') pushSt = 'denied';
+    else { try { const reg = await pushReg(); const sub = reg && await (await navigator.serviceWorker.ready).pushManager.getSubscription(); pushSt = sub ? 'on' : 'off'; } catch (e) { pushSt = 'off'; } }
+    if (root && !root.hidden && tab === 'config' && data) render();
+  }
+  async function pushEnable() {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { pushSt = perm === 'denied' ? 'denied' : 'off'; throw Error('No diste permiso para mostrar avisos. Podés activarlo desde los ajustes del navegador.'); }
+    await pushReg(); const reg = await navigator.serviceWorker.ready;
+    const key = (await call('admin/push/key')).key;
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(key) });
+    await call('admin/push/subscribe', 'POST', { subscription: sub.toJSON() });
+    pushSt = 'on';
+  }
+  async function pushDisable() {
+    const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+    if (sub) { try { await call('admin/push/unsubscribe', 'POST', { endpoint: sub.endpoint }); } catch (e) {} await sub.unsubscribe(); }
+    pushSt = 'off';
+  }
+  function pushCard() {
+    const t = {
+      checking: '<p class="ta-muted">Revisando…</p>',
+      unsupported: '<p class="ta-muted">Este navegador no permite avisos. Probá con Chrome o Edge, o instalá la app.</p>',
+      ios: '<p class="ta-muted">En iPhone, primero instalá la app: tocá Compartir y elegí “Agregar a pantalla de inicio”. Abrí el panel desde ese ícono y activá los avisos acá.</p>',
+      denied: '<p class="ta-muted">Los avisos están bloqueados en este dispositivo. Activalos desde los permisos del sitio en el navegador y volvé acá.</p>',
+      off: '<p class="ta-muted">Recibí un aviso en este celular o computadora cada vez que llegue un pedido, aunque el panel esté cerrado.</p><div style="margin-top:10px"><button class="ta-btn" type="button" data-act="push-on">Activar avisos en este dispositivo</button></div>',
+      on: '<p class="ta-msg" style="margin:0 0 10px">Los avisos están activados en este dispositivo.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ta-btn soft" type="button" data-act="push-test">Enviar aviso de prueba</button><button class="ta-btn out" type="button" data-act="push-off">Desactivar</button></div>',
+    }[pushSt];
+    return `<div class="ta-card"><h2 class="ta-h" style="margin-top:0">Avisos de pedidos nuevos</h2>${t}</div>`;
+  }
 
   /* ---------- Vistas ---------- */
   function loginView() {
@@ -175,7 +213,7 @@ ${DAY_ORDER.map(d => { const w = s.hours[d]; return `<div class="ta-day"><div cl
   /* Configuración */
   function configView() {
     const s = data.settings;
-    return `<form data-form="config"><div class="ta-card"><h2 class="ta-h" style="margin-top:0">Datos del comercio</h2>
+    return pushCard() + `<form data-form="config"><div class="ta-card"><h2 class="ta-h" style="margin-top:0">Datos del comercio</h2>
 <label>WhatsApp del local (con código de país, solo números)<input name="phone" type="tel" inputmode="numeric" value="${esc(s.phone)}" required></label>
 <label>Dirección<input name="address" type="text" maxlength="150" value="${esc(s.address)}"></label>
 <label>Instagram (sin @)<input name="instagram" type="text" maxlength="40" value="${esc(s.instagram)}"></label></div>
@@ -236,7 +274,7 @@ ${DAY_ORDER.map(d => { const w = s.hours[d]; return `<div class="ta-day"><div cl
     const fd = new FormData(f);
     if (kind === 'login') {
       busy = true; loginError = ''; render();
-      try { const r = await call('login', 'POST', { password: f.querySelector('#pw').value }); setToken(r.token); await loadAll(); tab = 'pedidos'; notify(''); }
+      try { const r = await call('login', 'POST', { password: f.querySelector('#pw').value }); setToken(r.token); await loadAll(); tab = 'pedidos'; notify(''); pushCheck(); }
       catch (e) { loginError = e.message; setToken(null); data = null; }
       busy = false; render(); return;
     }
@@ -305,6 +343,9 @@ ${DAY_ORDER.map(d => { const w = s.hours[d]; return `<div class="ta-day"><div cl
     if (act === 'close') { return; }                       // el enlace cambia el hash y el tablero se cierra solo
     if (act === 'logout') { try { await call('logout', 'POST', {}); } catch (x) {} setToken(null); data = null; notify(''); render(); return; }
     if (act === 'reload-orders') { try { orders = await call('admin/orders'); checkNew(); } catch (x) { notify(x.message, true); } render(); return; }
+    if (act === 'push-on') return save(pushEnable, 'Avisos activados. Te mandamos uno de prueba en unos segundos.').then(() => call('admin/push/test', 'POST', {}).catch(() => {}));
+    if (act === 'push-off') return save(pushDisable, 'Avisos desactivados en este dispositivo.');
+    if (act === 'push-test') return save(async () => { const r = await call('admin/push/test', 'POST', {}); if (!r.sent) throw Error('No se pudo enviar. Probá desactivar y activar de nuevo.'); }, 'Aviso de prueba enviado.');
     if (act === 'confirm') { confirming = Number(id); render(); return; }
     if (act === 'cancel-confirm') { confirming = null; render(); return; }
     if (act === 'order') { return save(async () => { await call('admin/order/' + id, 'PUT', { status: b.dataset.status }); orders = await call('admin/orders'); }, 'Pedido actualizado.'); }
@@ -323,7 +364,7 @@ ${DAY_ORDER.map(d => { const w = s.hours[d]; return `<div class="ta-day"><div cl
   async function open() {
     mount(); root.hidden = false; document.body.style.overflow = 'hidden';
     loginError = ''; render();
-    if (token) { try { await loadAll(); } catch (e) { data = null; } render(); }
+    if (token) { try { await loadAll(); } catch (e) { data = null; } render(); pushCheck(); }
     clearInterval(timer); timer = setInterval(poll, 10000);
   }
   function close() {

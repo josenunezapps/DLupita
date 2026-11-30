@@ -13,6 +13,7 @@
 //            GET  /api/admin/orders       {pending:[...], done:[...]}
 //            PUT  /api/admin/order/:id    {status: pendiente|confirmado|entregado|cancelado, delivery?, eta?}
 //            POST /api/admin/password     {current,next}
+//            GET  /api/admin/push/key · POST /api/admin/push/subscribe|unsubscribe|test   avisos al celular
 
 const SESSION_DAYS = 30;
 const MAX_ATTEMPTS = 8;           // intentos de login fallidos por IP cada 15 minutos
@@ -22,6 +23,8 @@ const ORDER_DAYS = 90;            // los pedidos se borran solos después de est
 const ALLOWED_ORIGINS = [/^https:\/\/traktor\.zenix\.com\.ar$/, /^https:\/\/josenunezapps\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/, /^https:\/\/[a-z0-9-]+\.workers\.dev$/];
 const CATEGORIES = ['Panchería', 'Snacks y golosinas', 'Bebidas', 'Helados y congelados', 'Almacén', 'Celulares', 'Electrónica', 'Regalería', 'Librería'];
 const BUILTIN_IMAGES = ['pancho', 'cafe', 'bebidas', 'snacks', 'golosinas', 'helados', 'almacen', 'celulares', 'electronica', 'regaleria', 'libreria', 'hielo'];
+
+import { PUSH_SCHEMA, publicKey, notifyAll, saveSub } from './push.js';
 
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY, data TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, position INTEGER NOT NULL DEFAULT 0)',
@@ -33,6 +36,7 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS attempts_ip ON attempts (ip, at)',
   "CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pendiente', name TEXT NOT NULL, phone TEXT NOT NULL, mode TEXT NOT NULL, address TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', items TEXT NOT NULL, total INTEGER NOT NULL, delivery INTEGER, eta TEXT NOT NULL DEFAULT '', confirmed_at INTEGER, done_at INTEGER)",
   'CREATE INDEX IF NOT EXISTS orders_status ON orders (status, created)',
+  ...PUSH_SCHEMA,
 ];
 
 // Datos iniciales (ejemplo). Se cargan una sola vez, cuando todavía no existen ajustes.
@@ -166,7 +170,7 @@ function cleanSettings(s, cur) {
   };
 }
 
-async function api(req, env, url) {
+async function api(req, env, url, ctx) {
   const path = url.pathname.replace(/^\/api\//, '');
   const m = req.method;
   await ensureReady(env);
@@ -207,6 +211,8 @@ async function api(req, env, url) {
     const res = await env.DB.prepare('INSERT INTO orders (created, name, phone, mode, address, notes, items, total, delivery) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
       .bind(now(), name, phone, mode, mode === 'envio' ? address : '', notes, JSON.stringify(items), total, delivery).first();
     await env.DB.batch([env.DB.prepare('INSERT INTO attempts (ip, at) VALUES (?, ?)').bind(ip, now()), env.DB.prepare('DELETE FROM attempts WHERE at < ?').bind(since), env.DB.prepare('DELETE FROM orders WHERE created < ?').bind(now() - ORDER_DAYS * 86400000)]);
+    const aviso = notifyAll(env, { title: `Nuevo pedido #${res.id}`, body: `${name} · ${mode === 'envio' ? 'Envío' : 'Retiro'} · $${total.toLocaleString('es-AR')}${delivery === null ? ' + envío' : ''}`, url: './#admin', tag: 'pedido-' + res.id }).catch(e => console.error('push', e));
+    ctx?.waitUntil?.(aviso);
     return json(req, { id: res.id, total, delivery, whatsapp: settings.whatsappOrders !== false, phone: settings.phone });
   }
 
@@ -295,6 +301,20 @@ async function api(req, env, url) {
     return json(req, { ok: true });
   }
 
+  if (m === 'GET' && path === 'admin/push/key') return json(req, { key: await publicKey(env) });
+  if (m === 'POST' && path === 'admin/push/subscribe') {
+    if (!(await saveSub(env, (await body(req)).subscription))) fail(400, 'Suscripción inválida.');
+    return json(req, { ok: true });
+  }
+  if (m === 'POST' && path === 'admin/push/unsubscribe') {
+    await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(str((await body(req)).endpoint, 600)).run();
+    return json(req, { ok: true });
+  }
+  if (m === 'POST' && path === 'admin/push/test') {
+    const sent = await notifyAll(env, { title: 'Traktor', body: 'Las notificaciones funcionan. ¡Te avisaremos de cada pedido!', url: './#admin', tag: 'prueba' });
+    return json(req, { sent });
+  }
+
   if (m === 'POST' && path === 'admin/password') {
     const { current, next } = await body(req);
     const auth = await env.DB.prepare('SELECT salt, hash FROM auth WHERE id = 1').first();
@@ -312,11 +332,11 @@ async function api(req, env, url) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (url.pathname.startsWith('/api/')) {
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
-      try { return await api(req, env, url); }
+      try { return await api(req, env, url, ctx); }
       catch (e) {
         if (e instanceof HttpError) return json(req, { error: e.message }, e.status);
         console.error(e);

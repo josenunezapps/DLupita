@@ -151,7 +151,7 @@ if(!r.ok)throw Error(j.error||'No se pudo enviar el pedido. Probá de nuevo.');
 const text=message(j.id,j.total);cart={};$('#notes').value='';updateCart();showDone(j,text,payload.phone)}
 catch(e){orderError(e instanceof TypeError?'No hay conexión con el local. Probá de nuevo en un momento.':e.message)}
 finally{btn.disabled=!count();btn.textContent=remote?'Enviar pedido ↗':'Enviar pedido por WhatsApp ↗'}};
-function adminCheck(){document.documentElement.classList.toggle('tk-adm',location.hash==='#admin');if(location.hash==='#admin'){if(window.TraktorAdmin)window.TraktorAdmin.open();else{const sc=document.createElement('script');sc.src='admin.js?v=2';sc.onload=()=>window.TraktorAdmin&&window.TraktorAdmin.open();document.head.appendChild(sc)}}else if(window.TraktorAdmin)window.TraktorAdmin.close()}
+function adminCheck(){document.documentElement.classList.toggle('tk-adm',location.hash==='#admin');if(location.hash==='#admin'){if(window.TraktorAdmin)window.TraktorAdmin.open();else{const sc=document.createElement('script');sc.src='admin.js?v=3';sc.onload=()=>window.TraktorAdmin&&window.TraktorAdmin.open();document.head.appendChild(sc)}}else if(window.TraktorAdmin)window.TraktorAdmin.close()}
 addEventListener('hashchange',adminCheck);
 render();updateCart();paintHours();initOrder();applySettings();setInterval(paintHours,60000);loadRemote();adminCheck();})();
 </script><script>(function(){var ad=function(){return location.hash==='#admin'};

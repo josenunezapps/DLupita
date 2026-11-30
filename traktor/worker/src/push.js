@@ -1,0 +1,78 @@
+// Notificaciones push (Web Push estándar: VAPID + cifrado aes128gcm, RFC 8030/8291/8292) sin dependencias.
+// Las claves VAPID se generan solas la primera vez y quedan en la tabla kv de D1.
+const enc = new TextEncoder();
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - String(s).length % 4) % 4)), c => c.charCodeAt(0));
+const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
+const SUBJECT = 'https://traktor.zenix.com.ar';
+
+export const PUSH_SCHEMA = [
+  'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created INTEGER NOT NULL)',
+];
+
+let vapidCache = null;
+async function vapid(env) {
+  if (vapidCache) return vapidCache;
+  let row = await env.DB.prepare("SELECT v FROM kv WHERE k = 'vapid'").first();
+  if (!row) {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign']);
+    const v = JSON.stringify({ priv: await crypto.subtle.exportKey('jwk', kp.privateKey), pub: b64u(await crypto.subtle.exportKey('raw', kp.publicKey)) });
+    await env.DB.prepare("INSERT OR IGNORE INTO kv (k, v) VALUES ('vapid', ?)").bind(v).run();
+    row = await env.DB.prepare("SELECT v FROM kv WHERE k = 'vapid'").first();
+  }
+  const { priv, pub } = JSON.parse(row.v);
+  return vapidCache = { pub, key: await crypto.subtle.importKey('jwk', priv, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']) };
+}
+export async function publicKey(env) { return (await vapid(env)).pub; }
+
+async function authHeader(env, endpoint) {
+  const { pub, key } = await vapid(env);
+  const head = b64u(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+  const claims = b64u(enc.encode(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: SUBJECT })));
+  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, enc.encode(head + '.' + claims));
+  return `vapid t=${head}.${claims}.${b64u(sig)}, k=${pub}`;
+}
+
+async function encrypt(sub, text) {
+  const ua = unb64u(sub.p256dh), authSecret = unb64u(sub.auth);
+  if (ua.length !== 65 || authSecret.length !== 16) throw new Error('suscripción inválida');
+  const as = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const asPub = new Uint8Array(await crypto.subtle.exportKey('raw', as.publicKey));
+  const uaKey = await crypto.subtle.importKey('raw', ua, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const secret = await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, as.privateKey, 256);
+  const hkdf = async (ikm, salt, info, bits) => crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']), bits);
+  const ikm = new Uint8Array(await hkdf(secret, authSecret, cat(enc.encode('WebPush: info\0'), ua, asPub), 256));
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdf(ikm, salt, enc.encode('Content-Encoding: aes128gcm\0'), 128);
+  const nonce = await hkdf(ikm, salt, enc.encode('Content-Encoding: nonce\0'), 96);
+  const aes = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, aes, cat(enc.encode(text), new Uint8Array([2]))));
+  return cat(salt, new Uint8Array([0, 0, 16, 0, 65]), asPub, data);
+}
+
+// Manda un aviso a todos los dispositivos suscriptos. Devuelve cuántos lo recibieron.
+export async function notifyAll(env, payload) {
+  const { results } = await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push_subs').all();
+  if (!results.length) return 0;
+  const text = JSON.stringify(payload);
+  const res = await Promise.allSettled(results.map(async s => {
+    const r = await fetch(s.endpoint, {
+      method: 'POST', body: await encrypt(s, text),
+      headers: { Authorization: await authHeader(env, s.endpoint), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'high' },
+    });
+    if (r.status === 404 || r.status === 410) await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(s.endpoint).run();
+    if (!r.ok) throw new Error('push ' + r.status);
+  }));
+  return res.filter(x => x.status === 'fulfilled').length;
+}
+
+export async function saveSub(env, sub) {
+  const ep = String(sub?.endpoint || ''), k = sub?.keys || {};
+  let u; try { u = new URL(ep); } catch { u = null; }
+  if (!u || u.protocol !== 'https:' || ep.length > 600) return false;
+  try { if (unb64u(k.p256dh).length !== 65 || unb64u(k.auth).length !== 16) return false; } catch { return false; }
+  await env.DB.prepare('INSERT INTO push_subs (endpoint, p256dh, auth, created) VALUES (?, ?, ?, ?) ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth').bind(ep, k.p256dh, k.auth, Date.now()).run();
+  await env.DB.prepare('DELETE FROM push_subs WHERE endpoint NOT IN (SELECT endpoint FROM push_subs ORDER BY created DESC LIMIT 10)').run();
+  return true;
+}
