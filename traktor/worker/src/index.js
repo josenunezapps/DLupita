@@ -180,7 +180,7 @@ function cleanSettings(s, cur) {
     let price = o?.price; if (price === '' || price === null || price === undefined) price = null;
     else { price = Math.round(Number(price)); if (!Number.isSafeInteger(price) || price <= 0 || price > 100000000) fail(400, 'Revisá el precio de “' + title + '”.'); }
     const image = str(o?.image, 160);
-    if (image && !/^\/api\/img\/[A-Za-z0-9_-]{1,140}$/.test(image)) fail(400, 'Foto inválida en “' + title + '”.');
+    if (image && !BUILTIN_IMAGES.includes(image) && !/^\/api\/img\/[A-Za-z0-9_-]{1,140}$/.test(image)) fail(400, 'Foto inválida en “' + title + '”.');
     return { title, text: str(o?.text, 140), price, until, image };
   });
   return {

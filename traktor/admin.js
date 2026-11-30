@@ -238,6 +238,7 @@ ${DAY_ORDER.map(d => { const w = s.hours[d]; return `<div class="ta-day"><div cl
 ${offerDraft.map((o, i) => `<div class="ta-card"><div class="ta-row"><strong>Oferta ${i + 1}</strong>${o.until && o.until < iso ? '<span class="ta-chip off">Vencida</span>' : ''}<button class="ta-btn danger sm" type="button" data-act="offer-del" data-i="${i}">Quitar</button></div>
 <div class="ta-row" style="margin-top:10px;align-items:flex-start">${o.image ? `<img src="${esc(imgSrc(o.image))}" alt="" style="width:120px;height:75px;object-fit:cover;border-radius:10px">` : '<div class="ta-muted" style="width:120px;height:75px;border:1px dashed var(--line);border-radius:10px;display:grid;place-items:center;font-size:12px">Sin foto</div>'}
 <div style="flex:1;min-width:180px"><label style="margin-top:0">Foto de la oferta (opcional)<input type="file" accept="image/*" data-offer-photo="${i}"></label>${o.image ? `<button class="ta-btn soft sm" type="button" data-act="offer-nophoto" data-i="${i}" style="margin-top:6px">Quitar foto</button>` : ''}</div></div>
+<div class="ta-muted" style="margin-top:8px">O elegí una foto de la tienda:</div><div style="display:flex;gap:6px;overflow-x:auto;padding:6px 0">${BUILTIN.map(k => `<button type="button" class="ta-photo ${o.image === k ? 'on' : ''}" data-act="offer-pick" data-i="${i}" data-key="${k}" aria-label="Foto ${k}" style="flex:none;width:64px"><img src="${esc(imgSrc(k))}" alt=""></button>`).join('')}</div>
 <label>Título<input name="t${i}" type="text" maxlength="60" required value="${esc(o.title)}" placeholder="Ej: Pancho + gaseosa"></label>
 <label>Detalle<input name="x${i}" type="text" maxlength="140" value="${esc(o.text)}" placeholder="Ej: Combo para llevar"></label>
 <div class="ta-grid"><label>Precio ($, opcional)<input name="p${i}" type="number" min="1" step="1" inputmode="numeric" value="${esc(o.price)}"></label>
@@ -390,6 +391,7 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
     if (act === 'push-off') return save(pushDisable, 'Avisos desactivados en este dispositivo.');
     if (act === 'push-test') return save(async () => { const r = await call('admin/push/test', 'POST', {}); if (!r.sent) throw Error('No se pudo enviar. Probá desactivar y activar de nuevo.'); }, 'Aviso de prueba enviado.');
     if (act === 'offer-add') { readOffers(); offerDraft.push({ title: '', text: '', price: '', until: '', image: '' }); render(); return; }
+    if (act === 'offer-pick') { readOffers(); offerDraft[Number(b.dataset.i)].image = b.dataset.key; render(); return; }
     if (act === 'offer-nophoto') { readOffers(); offerDraft[Number(b.dataset.i)].image = ''; render(); return; }
     if (act === 'offer-del') { readOffers(); offerDraft.splice(Number(b.dataset.i), 1); render(); return; }
     if (act === 'confirm') { confirming = Number(id); render(); return; }

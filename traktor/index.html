@@ -118,7 +118,7 @@ function renderOffers(){const sec=$('#ofertas'),g=$('#offersGrid');if(!sec)retur
 const list=(SET.offers||[]).filter(o=>!o.until||o.until>=today);sec.hidden=!list.length;g.textContent='';const pb=document.querySelector('.promo-banner a.btn');if(pb){if(list.length){pb.href='#ofertas';pb.removeAttribute('target');pb.removeAttribute('rel');pb.setAttribute('aria-label','Ver las ofertas')}else{pb.href='https://wa.me/'+SET.phone+'?text='+encodeURIComponent('Hola, quisiera consultar por las promociones de Traktor.');pb.target='_blank';pb.rel='noopener noreferrer';pb.setAttribute('aria-label','Consultar promociones')}}document.querySelectorAll('a[href="#novedades"],a[href="#ofertas"]').forEach(a=>{if(a.closest('nav,.navlinks'))a.setAttribute('href',list.length?'#ofertas':'#novedades')});
 list.forEach(o=>{const diff=o.until?Math.round((Date.parse(o.until)-Date.parse(today))/864e5):null;const a=document.createElement('article');a.className='offer'+(diff===0?' last':'');
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
-if(o.image){const im=el('img','offer-img');im.src=API+o.image;im.alt='';im.loading='lazy';a.append(im)}a.append(el('span','offer-tag','OFERTA'),el('h3','',o.title));if(o.text)a.append(el('p','',o.text));
+if(o.image){const im=el('img','offer-img');im.src=o.image.startsWith('/api/')?API+o.image:image(o.image);im.alt='';im.loading='lazy';a.append(im)}a.append(el('span','offer-tag','OFERTA'),el('h3','',o.title));if(o.text)a.append(el('p','',o.text));
 const f=el('div','offer-foot'),l=el('div');if(o.price)l.append(el('strong','offer-price',money(o.price)));
 if(o.until){const [y,m,dd]=o.until.split('-');l.append(el('div','offer-left',diff===0?'¡Vence hoy!':diff===1?'Vence mañana':'Hasta el '+dd+'/'+m))}
 f.append(l);const w=el('a','btn','Lo quiero');w.href='https://wa.me/'+SET.phone+'?text='+encodeURIComponent('Hola! Quiero la oferta: '+o.title+(o.price?' ('+money(o.price)+')':'')+'. ¿Sigue disponible?');w.target='_blank';w.rel='noopener noreferrer';f.append(w);a.append(f);g.append(a)})}
@@ -159,7 +159,7 @@ if(!r.ok)throw Error(j.error||'No se pudo enviar el pedido. Probá de nuevo.');
 const text=message(j.id,j.total);cart={};$('#notes').value='';updateCart();showDone(j,text,payload.phone)}
 catch(e){orderError(e instanceof TypeError?'No hay conexión con el local. Probá de nuevo en un momento.':e.message)}
 finally{btn.disabled=!count();btn.textContent=remote?'Enviar pedido ↗':'Enviar pedido por WhatsApp ↗'}};
-function adminCheck(){document.documentElement.classList.toggle('tk-adm',location.hash==='#admin');if(location.hash==='#admin'){if(window.TraktorAdmin)window.TraktorAdmin.open();else{const sc=document.createElement('script');sc.src='admin.js?v=5';sc.onload=()=>window.TraktorAdmin&&window.TraktorAdmin.open();document.head.appendChild(sc)}}else if(window.TraktorAdmin)window.TraktorAdmin.close()}
+function adminCheck(){document.documentElement.classList.toggle('tk-adm',location.hash==='#admin');if(location.hash==='#admin'){if(window.TraktorAdmin)window.TraktorAdmin.open();else{const sc=document.createElement('script');sc.src='admin.js?v=6';sc.onload=()=>window.TraktorAdmin&&window.TraktorAdmin.open();document.head.appendChild(sc)}}else if(window.TraktorAdmin)window.TraktorAdmin.close()}
 addEventListener('hashchange',adminCheck);
 render();updateCart();paintHours();initOrder();applySettings();setInterval(paintHours,60000);loadRemote();adminCheck();})();
 </script><script>(function(){var ad=function(){return location.hash==='#admin'};
