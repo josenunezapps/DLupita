@@ -12,7 +12,7 @@
   const toMin = v => { const m = /^(\d{1,2}):(\d{2})$/.exec(v || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
   const imgSrc = k => String(k).startsWith('/api/') ? API + k : ((window.TRAKTOR_IMAGES || {})[k] || (window.TRAKTOR_IMAGES || {}).pancho || '');
 
-  let token = null; try { token = localStorage.getItem(TOKEN_KEY); } catch (e) {}
+  let pollSig = '', token = null; try { token = localStorage.getItem(TOKEN_KEY); } catch (e) {}
   const setToken = t => { token = t; try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch (e) {} };
   let root, data = null, orders = { pending: [], done: [] }, tab = 'pedidos', view = 'pending', search = '', editing = null, confirming = null, msg = '', timer = null, seen = null, dirtyStore = false, loginError = '', busy = false;
 
@@ -214,9 +214,16 @@ ${DAY_ORDER.map(d => { const w = s.hours[d]; return `<div class="ta-day"><div cl
   }
   function beep() { try { const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(), g = c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value = 880; g.gain.setValueAtTime(.18, c.currentTime); o.start(); o.stop(c.currentTime + .25); setTimeout(() => c.close(), 400); } catch (e) {} }
   async function poll() {
-    if (!token || !data || root.hidden) return;
-    try { orders = await call('admin/orders'); checkNew(); if (tab === 'pedidos' && !confirming) render(); } catch (e) {}
+    if (!token || !data || !root || root.hidden || document.hidden) return;
+    try {
+      const o = await call('admin/orders'), sig = JSON.stringify(o);
+      if (sig === pollSig) return;
+      pollSig = sig; orders = o; checkNew();
+      if (tab === 'pedidos' && !confirming) render();
+      else { const n = orders.pending.filter(x => x.status === 'pendiente').length, t = root.querySelector('[data-tab=pedidos]'); if (t) { let d = t.querySelector('.ta-dot'); if (n && !d) { d = document.createElement('span'); d.className = 'ta-dot'; t.appendChild(d); } if (d) { n ? d.textContent = n : d.remove(); } } }
+    } catch (e) {}
   }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
   async function save(fn, okMsg) {
     busy = true; render();
     try { await fn(); notify(okMsg); dirtyStore = true; } catch (e) { notify(e.message, true); }
@@ -317,7 +324,7 @@ ${DAY_ORDER.map(d => { const w = s.hours[d]; return `<div class="ta-day"><div cl
     mount(); root.hidden = false; document.body.style.overflow = 'hidden';
     loginError = ''; render();
     if (token) { try { await loadAll(); } catch (e) { data = null; } render(); }
-    clearInterval(timer); timer = setInterval(poll, 20000);
+    clearInterval(timer); timer = setInterval(poll, 10000);
   }
   function close() {
     if (!root || root.hidden) return;
