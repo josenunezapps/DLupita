@@ -13,7 +13,7 @@
   const imgSrc = k => String(k).startsWith('/api/') ? API + k : ((window.TRAKTOR_IMAGES || {})[k] || (window.TRAKTOR_IMAGES || {}).pancho || '');
 
   const unb64u = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - String(s).length % 4) % 4)), c => c.charCodeAt(0));
-  let pushSt = 'checking', pollSig = '', token = null; try { token = localStorage.getItem(TOKEN_KEY); } catch (e) {}
+  let offerDraft = null, pushSt = 'checking', pollSig = '', token = null; try { token = localStorage.getItem(TOKEN_KEY); } catch (e) {}
   const setToken = t => { token = t; try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch (e) {} };
   let root, data = null, orders = { pending: [], done: [] }, tab = 'pedidos', view = 'pending', search = '', editing = null, confirming = null, msg = '', timer = null, seen = null, dirtyStore = false, loginError = '', busy = false;
 
@@ -122,7 +122,7 @@
 
   function shell(body) {
     const pend = orders.pending.filter(o => o.status === 'pendiente').length;
-    const tabs = [['pedidos', 'Pedidos', pend], ['productos', 'Productos'], ['horario', 'Horario'], ['promos', 'Promociones'], ['config', 'Configuración']];
+    const tabs = [['pedidos', 'Pedidos', pend], ['productos', 'Productos'], ['ofertas', 'Ofertas'], ['horario', 'Horario'], ['promos', 'Promociones'], ['config', 'Configuración']];
     return `<div class="ta-wrap"><div class="ta-top"><h1>Panel de Traktor<small>Los cambios se ven al instante en la tienda</small></h1><div style="display:flex;gap:8px"><a class="ta-btn out sm" href="#inicio" data-act="close">Ver tienda</a><button class="ta-btn soft sm" data-act="logout">Salir</button></div></div>
 <div class="ta-tabs" role="tablist">${tabs.map(([k, n, c]) => `<button class="ta-tab ${tab === k ? 'on' : ''}" role="tab" data-tab="${k}">${n}${c ? `<span class="ta-dot">${c}</span>` : ''}</button>`).join('')}</div>
 ${msgHtml()}${body}</div>`;
@@ -210,6 +210,24 @@ ${DAY_ORDER.map(d => { const w = s.hours[d]; return `<div class="ta-day"><div cl
 <div class="ta-save"><button class="ta-btn" type="submit" ${busy ? 'disabled' : ''}>${busy ? 'Guardando…' : 'Guardar promociones'}</button></div></form>`;
   }
 
+  /* Ofertas */
+  function readOffers() {
+    const f = root.querySelector('form[data-form=offers]'); if (!f || !offerDraft) return;
+    offerDraft = offerDraft.map((o, i) => ({ title: f.elements['t' + i].value, text: f.elements['x' + i].value, price: f.elements['p' + i].value, until: f.elements['u' + i].value }));
+  }
+  function offersView() {
+    if (!offerDraft) offerDraft = (data.settings.offers || []).map(o => ({ ...o, price: o.price ?? '' }));
+    const today = new Date(), iso = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+    return `<form data-form="offers"><div class="ta-card"><h2 class="ta-h" style="margin-top:0">Ofertas</h2><p class="ta-muted">Aparecen en la tienda con un cartel destacado y se ocultan solas cuando pasa la fecha de vencimiento. Hasta 6.</p></div>
+${offerDraft.map((o, i) => `<div class="ta-card"><div class="ta-row"><strong>Oferta ${i + 1}</strong>${o.until && o.until < iso ? '<span class="ta-chip off">Vencida</span>' : ''}<button class="ta-btn danger sm" type="button" data-act="offer-del" data-i="${i}">Quitar</button></div>
+<label>Título<input name="t${i}" type="text" maxlength="60" required value="${esc(o.title)}" placeholder="Ej: Pancho + gaseosa"></label>
+<label>Detalle<input name="x${i}" type="text" maxlength="140" value="${esc(o.text)}" placeholder="Ej: Combo para llevar"></label>
+<div class="ta-grid"><label>Precio ($, opcional)<input name="p${i}" type="number" min="1" step="1" inputmode="numeric" value="${esc(o.price)}"></label>
+<label>Válida hasta (opcional)<input name="u${i}" type="date" value="${esc(o.until)}"></label></div></div>`).join('')}
+${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="offer-add" style="margin-bottom:10px">+ Agregar oferta</button>' : ''}
+<div class="ta-save"><button class="ta-btn" type="submit" ${busy ? 'disabled' : ''}>${busy ? 'Guardando…' : 'Guardar ofertas'}</button></div></form>`;
+  }
+
   /* Configuración */
   function configView() {
     const s = data.settings;
@@ -232,7 +250,7 @@ ${DAY_ORDER.map(d => { const w = s.hours[d]; return `<div class="ta-day"><div cl
     const keep = root.scrollTop;
     if (!token || !data) { root.innerHTML = loginView(); }
     else {
-      const body = tab === 'pedidos' ? ordersView() : tab === 'productos' ? productsView() : tab === 'horario' ? scheduleView() : tab === 'promos' ? promosView() : configView();
+      const body = tab === 'pedidos' ? ordersView() : tab === 'productos' ? productsView() : tab === 'horario' ? scheduleView() : tab === 'ofertas' ? offersView() : tab === 'promos' ? promosView() : configView();
       const active = document.activeElement && document.activeElement.id;
       root.innerHTML = shell(body);
       if (active === 'psearch') { const el = root.querySelector('#psearch'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
@@ -296,6 +314,10 @@ ${DAY_ORDER.map(d => { const w = s.hours[d]; return `<div class="ta-day"><div cl
       }
       return save(() => settingsCall({ hours, status: fd.get('status'), notice: fd.get('notice'), hoursConfirmed: fd.has('hoursConfirmed') }), 'Horario guardado.');
     }
+    if (kind === 'offers') {
+      readOffers();
+      return save(async () => { await settingsCall({ offers: offerDraft.map(o => ({ title: o.title, text: o.text, price: o.price === '' ? null : o.price, until: o.until })) }); offerDraft = null; }, 'Ofertas guardadas. Ya se ven en la tienda.');
+    }
     if (kind === 'promos') {
       return save(() => settingsCall({ banners: [{ title: fd.get('t0'), text: fd.get('p0') }, { title: fd.get('t1'), text: fd.get('p1') }] }), 'Promociones guardadas.');
     }
@@ -336,7 +358,7 @@ ${DAY_ORDER.map(d => { const w = s.hours[d]; return `<div class="ta-day"><div cl
   }
 
   async function onClick(e) {
-    const tabBtn = e.target.closest('[data-tab]'); if (tabBtn) { tab = tabBtn.dataset.tab; editing = null; confirming = null; notify(''); render(); return; }
+    const tabBtn = e.target.closest('[data-tab]'); if (tabBtn) { tab = tabBtn.dataset.tab; offerDraft = null; editing = null; confirming = null; notify(''); render(); return; }
     const v = e.target.closest('[data-view]'); if (v) { view = v.dataset.view; render(); return; }
     const b = e.target.closest('[data-act]'); if (!b) return;
     const act = b.dataset.act, id = b.dataset.id;
@@ -346,6 +368,8 @@ ${DAY_ORDER.map(d => { const w = s.hours[d]; return `<div class="ta-day"><div cl
     if (act === 'push-on') return save(pushEnable, 'Avisos activados. Te mandamos uno de prueba en unos segundos.').then(() => call('admin/push/test', 'POST', {}).catch(() => {}));
     if (act === 'push-off') return save(pushDisable, 'Avisos desactivados en este dispositivo.');
     if (act === 'push-test') return save(async () => { const r = await call('admin/push/test', 'POST', {}); if (!r.sent) throw Error('No se pudo enviar. Probá desactivar y activar de nuevo.'); }, 'Aviso de prueba enviado.');
+    if (act === 'offer-add') { readOffers(); offerDraft.push({ title: '', text: '', price: '', until: '' }); render(); return; }
+    if (act === 'offer-del') { readOffers(); offerDraft.splice(Number(b.dataset.i), 1); render(); return; }
     if (act === 'confirm') { confirming = Number(id); render(); return; }
     if (act === 'cancel-confirm') { confirming = null; render(); return; }
     if (act === 'order') { return save(async () => { await call('admin/order/' + id, 'PUT', { status: b.dataset.status }); orders = await call('admin/orders'); }, 'Pedido actualizado.'); }

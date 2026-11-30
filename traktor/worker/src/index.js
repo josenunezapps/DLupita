@@ -43,7 +43,7 @@ const SCHEMA = [
 const SEED_SETTINGS = {
   phone: '5492901618284', address: 'Av. Maipú 1157, Ushuaia, Tierra del Fuego, Argentina', instagram: 'kiosco.traktor',
   hours: [[480, 1560], [480, 1560], [480, 1560], [480, 1560], [480, 1560], [480, 1560], [480, 1560]],   // 0=Dom … 6=Sáb · minutos desde 00:00 · cierre > 1440 = pasada la medianoche
-  hoursConfirmed: false, status: 'auto', notice: '', deliveryFee: null, whatsappOrders: true,
+  hoursConfirmed: false, status: 'auto', notice: '', offers: [], deliveryFee: null, whatsappOrders: true,
   banners: [{ title: 'Panchería Traktor', text: 'Panchos y café al paso' }, { title: 'Promociones y novedades', text: 'Consultá las novedades del comercio.' }],
 };
 const SEED_PRODUCTS = [
@@ -162,8 +162,18 @@ function cleanSettings(s, cur) {
   else { deliveryFee = Math.round(Number(deliveryFee)); if (!Number.isSafeInteger(deliveryFee) || deliveryFee < 0 || deliveryFee > 1000000) fail(400, 'Revisá el costo de envío.'); }
   const banners = (s.banners === undefined ? cur.banners : s.banners);
   if (!Array.isArray(banners) || banners.length !== 2) fail(400, 'Promociones inválidas.');
+  let offers = s.offers === undefined ? (cur.offers || []) : s.offers;
+  if (!Array.isArray(offers) || offers.length > 6) fail(400, 'Podés cargar hasta 6 ofertas.');
+  offers = offers.map(o => {
+    const title = str(o?.title, 60); if (!title) fail(400, 'Cada oferta necesita un título.');
+    const until = str(o?.until, 10);
+    if (until && !(/^\d{4}-\d{2}-\d{2}$/.test(until) && !Number.isNaN(Date.parse(until)))) fail(400, 'Revisá la fecha de vencimiento de “' + title + '”.');
+    let price = o?.price; if (price === '' || price === null || price === undefined) price = null;
+    else { price = Math.round(Number(price)); if (!Number.isSafeInteger(price) || price <= 0 || price > 100000000) fail(400, 'Revisá el precio de “' + title + '”.'); }
+    return { title, text: str(o?.text, 140), price, until };
+  });
   return {
-    phone, address: str(s.address ?? cur.address, 150), instagram: str(s.instagram ?? cur.instagram, 40).replace(/^@/, '').replace(/[^A-Za-z0-9._]/g, ''),
+    offers, phone, address: str(s.address ?? cur.address, 150), instagram: str(s.instagram ?? cur.instagram, 40).replace(/^@/, '').replace(/[^A-Za-z0-9._]/g, ''),
     hours, hoursConfirmed: s.hoursConfirmed === undefined ? !!cur.hoursConfirmed : !!s.hoursConfirmed, status,
     notice: str(s.notice ?? cur.notice, 140), deliveryFee, whatsappOrders: s.whatsappOrders === undefined ? cur.whatsappOrders !== false : s.whatsappOrders !== false,
     banners: banners.map(b => ({ title: str(b?.title, 40), text: str(b?.text, 120) })),
