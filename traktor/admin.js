@@ -311,7 +311,7 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
     const fd = new FormData(f);
     if (kind === 'login') {
       busy = true; loginError = ''; render();
-      try { const r = await call('login', 'POST', { password: f.querySelector('#pw').value }); setToken(r.token); await loadAll(); tab = 'pedidos'; notify(''); pushCheck(); }
+      try { const r = await call('login', 'POST', { password: f.querySelector('#pw').value }); setToken(r.token); try { localStorage.setItem('traktor-yo', '1'); } catch (e) {} await loadAll(); tab = 'pedidos'; notify(''); pushCheck(); }
       catch (e) { loginError = e.message; setToken(null); data = null; }
       busy = false; render(); return;
     }

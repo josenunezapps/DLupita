@@ -37,6 +37,8 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pendiente', name TEXT NOT NULL, phone TEXT NOT NULL, mode TEXT NOT NULL, address TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', items TEXT NOT NULL, total INTEGER NOT NULL, delivery INTEGER, eta TEXT NOT NULL DEFAULT '', confirmed_at INTEGER, done_at INTEGER)",
   'CREATE INDEX IF NOT EXISTS orders_status ON orders (status, created)',
   'CREATE TABLE IF NOT EXISTS sales (day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0)',
+  'CREATE TABLE IF NOT EXISTS visits (at INTEGER NOT NULL, page TEXT NOT NULL, mine INTEGER NOT NULL DEFAULT 0, city TEXT, region TEXT, country TEXT, device TEXT, browser TEXT)',
+  'CREATE INDEX IF NOT EXISTS visits_at ON visits (at)',
   ...PUSH_SCHEMA,
 ];
 
@@ -215,6 +217,20 @@ async function api(req, env, url, ctx) {
     const row = await env.DB.prepare('SELECT type, data FROM images WHERE key = ?').bind(key).first();
     if (!row) fail(404, 'No encontrada.');
     return new Response(new Uint8Array(row.data), { headers: { 'Content-Type': row.type, 'Cache-Control': 'public, max-age=31536000, immutable', ...cors(req) } });
+  }
+
+  if (m === 'POST' && path === 'visit') {          // registro anónimo de visitas (sin IP)
+    const v = await body(req);
+    const page = v.page === 'panel' ? 'panel' : 'tienda';
+    const ua = req.headers.get('User-Agent') || '';
+    const device = /iPhone|iPad/i.test(ua) ? 'iPhone/iPad' : /Android/i.test(ua) ? 'Android' : /Windows/i.test(ua) ? 'Windows' : /Macintosh/i.test(ua) ? 'Mac' : /Linux/i.test(ua) ? 'Linux' : 'Otro';
+    const browser = /Instagram/i.test(ua) ? 'Instagram' : /FBAN|FBAV/i.test(ua) ? 'Facebook' : /WhatsApp/i.test(ua) ? 'WhatsApp' : /Edg\//i.test(ua) ? 'Edge' : /SamsungBrowser/i.test(ua) ? 'Samsung' : /Chrome|CriOS/i.test(ua) ? 'Chrome' : /Firefox|FxiOS/i.test(ua) ? 'Firefox' : /Safari/i.test(ua) ? 'Safari' : 'Otro';
+    const cf = req.cf || {};
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO visits (at, page, mine, city, region, country, device, browser) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(now(), page, v.me ? 1 : 0, str(cf.city, 60), str(cf.region, 60), str(cf.country, 4), device, browser),
+      env.DB.prepare('DELETE FROM visits WHERE at < ?').bind(now() - ORDER_DAYS * 86400000),
+    ]);
+    return json(req, { ok: true });
   }
 
   if (m === 'POST' && path === 'order') {
