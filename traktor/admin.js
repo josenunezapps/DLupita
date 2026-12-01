@@ -37,6 +37,7 @@
 .ta-tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0 10px;position:sticky;top:0;background:var(--paper);z-index:2}
 .ta-tab{white-space:nowrap;border:1px solid var(--line);background:var(--tcard);color:var(--text);border-radius:999px;padding:11px 16px;font-weight:700;font-size:14px;cursor:pointer;position:relative}
 .ta-tab.on{background:var(--orange);border-color:var(--orange);color:#fff}
+@media(max-width:640px){.ta-tabs{display:grid;grid-template-columns:repeat(3,1fr);overflow:visible}.ta-tab{padding:10px 4px;text-align:center;font-size:13px}}
 .ta-dot{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:10px;background:#fff;color:var(--orange);font-size:11px;font-weight:800;margin-left:6px;padding:0 5px}
 .ta-tab:not(.on) .ta-dot{background:var(--orange);color:#fff}
 .ta-btn{border:0;border-radius:10px;padding:12px 16px;font-weight:800;font-size:14px;cursor:pointer;background:var(--orange);color:#fff;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:7px;text-decoration:none}
