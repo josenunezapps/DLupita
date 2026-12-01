@@ -248,6 +248,13 @@ async function api(req, env, url, ctx) {
     if (!wanted.length) fail(400, 'El pedido está vacío.');
     const { products, settings } = await catalog(env, false);
     const items = wanted.map(w => {
+      const om = /^offer-(\d{1,2})$/.exec(String(w?.id || ''));
+      if (om) {   // oferta del cartel: se valida contra las ofertas vigentes
+        const of = (settings.offers || [])[Number(om[1])], q = Math.round(Number(w?.qty));
+        if (!of || (of.until && of.until < dayOf(now()))) fail(409, 'Una oferta de tu pedido ya no está vigente. Revisá el carrito.');
+        if (!(q >= 1 && q <= 50)) fail(400, 'Revisá las cantidades.');
+        return { id: 'offer-' + om[1], name: 'Oferta: ' + of.title, price: Number.isSafeInteger(of.price) ? of.price : null, qty: q };
+      }
       const p = products.find(p => p.id === w?.id);
       const qty = Math.round(Number(w?.qty));
       if (!p) fail(409, 'Un producto de tu pedido cambió o ya no está disponible. Revisá el carrito.');

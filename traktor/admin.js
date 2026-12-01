@@ -50,6 +50,7 @@
 .ta textarea{min-height:76px;resize:vertical}.ta label{display:block;font-size:13px;font-weight:700;margin-top:10px}
 .ta input[type=checkbox],.ta input[type=radio]{width:20px;height:20px;min-height:0;margin:0}
 .ta-check{display:flex;gap:10px;align-items:center;font-size:14px;font-weight:700;margin-top:10px}.ta-check input{flex:none}
+.ta-sw{display:flex;align-items:center;justify-content:space-between;gap:12px}.ta-sw button{flex:none;position:relative;width:62px;height:34px;border-radius:999px;border:0;background:#b9bcc4;cursor:pointer;transition:background .2s}.ta-sw button::after{content:'';position:absolute;top:4px;left:4px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.35)}.ta-sw button.on{background:#1c9c4b}.ta-sw button.on::after{transform:translateX(28px)}
 .ta-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ta-grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
 @media(max-width:560px){.ta-grid{grid-template-columns:1fr}}
 .ta-msg{padding:11px 14px;border-radius:10px;font-weight:700;font-size:14px;margin-bottom:10px;background:#e3f7ea;color:#0d6b33}.ta-msg.err{background:#fde6ea;color:#a5112a}
@@ -174,7 +175,9 @@ ${o.notes ? `<div class="ta-muted">📝 ${esc(o.notes)}</div>` : ''}
     const list = view === 'pending' ? orders.pending : view === 'delivered' ? done : canc;
     const tabBtn = (k, t, n) => `<button class="ta-btn ${view === k ? '' : 'soft'} sm" data-view="${k}">${t} (${n})</button>`;
     const empty = { pending: 'No hay pedidos pendientes. Cuando llegue uno suena un aviso.', delivered: 'Todavía no hay pedidos entregados.', cancelled: 'No hay pedidos cancelados.' }[view];
-    return `${statsHtml()}<div class="ta-row" style="margin-bottom:10px"><div style="display:flex;gap:6px;flex-wrap:wrap">${tabBtn('pending', 'Activos', orders.pending.length)}${tabBtn('delivered', 'Entregados', done.length)}${tabBtn('cancelled', 'Cancelados', canc.length)}</div><button class="ta-btn out sm" data-act="reload-orders">Actualizar</button></div>
+    const dlv = data.settings.delivery !== false;
+    const swCard = `<div class="ta-card ta-sw"><div><strong>Envíos a domicilio</strong><div class="ta-muted">${dlv ? 'Activados: el cliente puede elegir envío o retiro.' : 'Desactivados: la tienda ofrece solo retiro en el local.'}</div></div><button type="button" class="${dlv ? 'on' : ''}" data-act="toggle-delivery" role="switch" aria-checked="${dlv}" aria-label="Envíos a domicilio" ${busy ? 'disabled' : ''}></button></div>`;
+    return `${swCard}${statsHtml()}<div class="ta-row" style="margin-bottom:10px"><div style="display:flex;gap:6px;flex-wrap:wrap">${tabBtn('pending', 'Activos', orders.pending.length)}${tabBtn('delivered', 'Entregados', done.length)}${tabBtn('cancelled', 'Cancelados', canc.length)}</div><button class="ta-btn out sm" data-act="reload-orders">Actualizar</button></div>
 ${list.length ? list.map(orderCard).join('') : `<div class="ta-card ta-muted" style="text-align:center;padding:30px">${empty}</div>`}
 <p class="ta-muted">Los pedidos se borran solos a los 90 días; el total de ventas no.</p>`;
   }
@@ -257,7 +260,6 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
 <label>Instagram (sin @)<input name="instagram" type="text" maxlength="40" value="${esc(s.instagram)}"></label></div>
 <div class="ta-card"><h2 class="ta-h" style="margin-top:0">Pedidos</h2>
 <label>Costo de envío ($) — dejalo vacío para confirmarlo en cada pedido<input name="deliveryFee" type="number" min="0" step="50" inputmode="numeric" value="${s.deliveryFee ?? ''}"></label>
-<div class="ta-check"><input id="dlv" type="checkbox" name="delivery" ${s.delivery !== false ? 'checked' : ''}><label for="dlv" style="margin:0">Hacemos envíos (si lo destildás, la tienda ofrece solo retiro en el local)</label></div>
 <div class="ta-check"><input id="wao" type="checkbox" name="whatsappOrders" ${s.whatsappOrders !== false ? 'checked' : ''}><label for="wao" style="margin:0">Ofrecer al cliente avisar el pedido también por WhatsApp</label></div></div>
 <div class="ta-save"><button class="ta-btn" type="submit" ${busy ? 'disabled' : ''}>${busy ? 'Guardando…' : 'Guardar configuración'}</button></div></form>
 <form class="ta-card" data-form="password"><h2 class="ta-h" style="margin-top:0">Cambiar contraseña</h2>
@@ -343,7 +345,7 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
       return save(() => settingsCall({ banners: [{ title: fd.get('t0'), text: fd.get('p0') }, { title: fd.get('t1'), text: fd.get('p1') }] }), 'Promociones guardadas.');
     }
     if (kind === 'config') {
-      return save(() => settingsCall({ phone: fd.get('phone'), address: fd.get('address'), instagram: fd.get('instagram'), deliveryFee: fd.get('deliveryFee'), delivery: fd.has('delivery'), whatsappOrders: fd.has('whatsappOrders') }), 'Configuración guardada.');
+      return save(() => settingsCall({ phone: fd.get('phone'), address: fd.get('address'), instagram: fd.get('instagram'), deliveryFee: fd.get('deliveryFee'), whatsappOrders: fd.has('whatsappOrders') }), 'Configuración guardada.');
     }
     if (kind === 'password') {
       return save(async () => { await call('admin/password', 'POST', { current: fd.get('current'), next: fd.get('next') }); }, 'Contraseña cambiada.');
@@ -396,6 +398,7 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
     if (act === 'offer-pick') { readOffers(); offerDraft[Number(b.dataset.i)].image = b.dataset.key; render(); return; }
     if (act === 'offer-nophoto') { readOffers(); offerDraft[Number(b.dataset.i)].image = ''; render(); return; }
     if (act === 'offer-del') { readOffers(); offerDraft.splice(Number(b.dataset.i), 1); render(); return; }
+    if (act === 'toggle-delivery') { const next = data.settings.delivery === false; return save(() => settingsCall({ delivery: next }), next ? 'Envíos activados.' : 'Envíos desactivados: la tienda ofrece solo retiro.'); }
     if (act === 'confirm') { confirming = Number(id); render(); return; }
     if (act === 'cancel-confirm') { confirming = null; render(); return; }
     if (act === 'order') { return save(async () => { await call('admin/order/' + id, 'PUT', { status: b.dataset.status }); orders = await call('admin/orders'); }, 'Pedido actualizado.'); }
