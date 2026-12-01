@@ -122,7 +122,7 @@ if(o.image){const im=el('img','offer-img');im.src=o.image.startsWith('/api/')?AP
 const f=el('div','offer-foot'),l=el('div');if(o.price)l.append(el('strong','offer-price',money(o.price)));
 if(o.until){const [y,m,dd]=o.until.split('-');l.append(el('div','offer-left',diff===0?'¡Vence hoy!':diff===1?'Vence mañana':'Hasta el '+dd+'/'+m))}
 f.append(l);const w=el('a','btn','Lo quiero');w.href='https://wa.me/'+SET.phone+'?text='+encodeURIComponent('Hola! Quiero la oferta: '+o.title+(o.price?' ('+money(o.price)+')':'')+'. ¿Sigue disponible?');w.target='_blank';w.rel='noopener noreferrer';f.append(w);a.append(f);g.append(a)})}
-function applySettings(){paintHours();renderOffers();{const dl=SET.delivery!==false,e=document.querySelector('input[name=mode][value=envio]');if(e){e.closest('label').hidden=!dl;if(!dl){document.querySelector('input[name=mode][value=retiro]').checked=true;syncMode()}}}
+function applySettings(){paintHours();renderOffers();{const dl=SET.delivery!==false,e=document.querySelector('input[name=mode][value=envio]');if(e){e.closest('label').style.display=dl?'':'none';if(!dl){document.querySelector('input[name=mode][value=retiro]').checked=true;syncMode()}}}
 const nb=$('#noticeBar');nb.hidden=!SET.notice;nb.textContent=SET.notice||'';
 $('#bn0t').textContent=SET.banners[0].title;$('#bn0p').textContent=SET.banners[0].text;$('#bn1t').textContent=SET.banners[1].title;$('#bn1p').textContent=SET.banners[1].text;
 document.querySelectorAll('a[href*="wa.me/"]').forEach(a=>{a.href=a.href.replace(/wa\.me\/\d+/,'wa.me/'+SET.phone)});$('#waLink').textContent=phoneLabel(SET.phone);
