@@ -256,6 +256,7 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
 <label>Instagram (sin @)<input name="instagram" type="text" maxlength="40" value="${esc(s.instagram)}"></label></div>
 <div class="ta-card"><h2 class="ta-h" style="margin-top:0">Pedidos</h2>
 <label>Costo de envío ($) — dejalo vacío para confirmarlo en cada pedido<input name="deliveryFee" type="number" min="0" step="50" inputmode="numeric" value="${s.deliveryFee ?? ''}"></label>
+<div class="ta-check"><input id="dlv" type="checkbox" name="delivery" ${s.delivery !== false ? 'checked' : ''}><label for="dlv" style="margin:0">Hacemos envíos (si lo destildás, la tienda ofrece solo retiro en el local)</label></div>
 <div class="ta-check"><input id="wao" type="checkbox" name="whatsappOrders" ${s.whatsappOrders !== false ? 'checked' : ''}><label for="wao" style="margin:0">Ofrecer al cliente avisar el pedido también por WhatsApp</label></div></div>
 <div class="ta-save"><button class="ta-btn" type="submit" ${busy ? 'disabled' : ''}>${busy ? 'Guardando…' : 'Guardar configuración'}</button></div></form>
 <form class="ta-card" data-form="password"><h2 class="ta-h" style="margin-top:0">Cambiar contraseña</h2>
@@ -341,7 +342,7 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
       return save(() => settingsCall({ banners: [{ title: fd.get('t0'), text: fd.get('p0') }, { title: fd.get('t1'), text: fd.get('p1') }] }), 'Promociones guardadas.');
     }
     if (kind === 'config') {
-      return save(() => settingsCall({ phone: fd.get('phone'), address: fd.get('address'), instagram: fd.get('instagram'), deliveryFee: fd.get('deliveryFee'), whatsappOrders: fd.has('whatsappOrders') }), 'Configuración guardada.');
+      return save(() => settingsCall({ phone: fd.get('phone'), address: fd.get('address'), instagram: fd.get('instagram'), deliveryFee: fd.get('deliveryFee'), delivery: fd.has('delivery'), whatsappOrders: fd.has('whatsappOrders') }), 'Configuración guardada.');
     }
     if (kind === 'password') {
       return save(async () => { await call('admin/password', 'POST', { current: fd.get('current'), next: fd.get('next') }); }, 'Contraseña cambiada.');

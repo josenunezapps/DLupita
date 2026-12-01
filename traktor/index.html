@@ -122,7 +122,7 @@ if(o.image){const im=el('img','offer-img');im.src=o.image.startsWith('/api/')?AP
 const f=el('div','offer-foot'),l=el('div');if(o.price)l.append(el('strong','offer-price',money(o.price)));
 if(o.until){const [y,m,dd]=o.until.split('-');l.append(el('div','offer-left',diff===0?'¡Vence hoy!':diff===1?'Vence mañana':'Hasta el '+dd+'/'+m))}
 f.append(l);const w=el('a','btn','Lo quiero');w.href='https://wa.me/'+SET.phone+'?text='+encodeURIComponent('Hola! Quiero la oferta: '+o.title+(o.price?' ('+money(o.price)+')':'')+'. ¿Sigue disponible?');w.target='_blank';w.rel='noopener noreferrer';f.append(w);a.append(f);g.append(a)})}
-function applySettings(){paintHours();renderOffers();
+function applySettings(){paintHours();renderOffers();{const dl=SET.delivery!==false,e=document.querySelector('input[name=mode][value=envio]');if(e){e.closest('label').hidden=!dl;if(!dl){document.querySelector('input[name=mode][value=retiro]').checked=true;syncMode()}}}
 const nb=$('#noticeBar');nb.hidden=!SET.notice;nb.textContent=SET.notice||'';
 $('#bn0t').textContent=SET.banners[0].title;$('#bn0p').textContent=SET.banners[0].text;$('#bn1t').textContent=SET.banners[1].title;$('#bn1p').textContent=SET.banners[1].text;
 document.querySelectorAll('a[href*="wa.me/"]').forEach(a=>{a.href=a.href.replace(/wa\.me\/\d+/,'wa.me/'+SET.phone)});$('#waLink').textContent=phoneLabel(SET.phone);
@@ -161,7 +161,7 @@ catch(e){orderError(e instanceof TypeError?'No hay conexión con el local. Prob�
 finally{btn.disabled=!count();btn.textContent=remote?'Enviar pedido ↗':'Enviar pedido por WhatsApp ↗'}};
 function trackVisit(page){try{const k='traktor-v-'+page;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1');fetch(window.TRAKTOR_API+'/api/visit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({page,me:localStorage.getItem('traktor-yo')==='1'}),keepalive:true}).catch(()=>{})}catch(x){}}
 try{const q=new URLSearchParams(location.search);if(q.get('yo')==='1'){localStorage.setItem('traktor-yo','1');q.delete('yo');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash)}}catch(x){}
-function adminCheck(){trackVisit(location.hash==='#admin'?'panel':'tienda');document.documentElement.classList.toggle('tk-adm',location.hash==='#admin');if(location.hash==='#admin'){if(window.TraktorAdmin)window.TraktorAdmin.open();else{const sc=document.createElement('script');sc.src='admin.js?v=7';sc.onload=()=>window.TraktorAdmin&&window.TraktorAdmin.open();document.head.appendChild(sc)}}else if(window.TraktorAdmin)window.TraktorAdmin.close()}
+function adminCheck(){trackVisit(location.hash==='#admin'?'panel':'tienda');document.documentElement.classList.toggle('tk-adm',location.hash==='#admin');if(location.hash==='#admin'){if(window.TraktorAdmin)window.TraktorAdmin.open();else{const sc=document.createElement('script');sc.src='admin.js?v=8';sc.onload=()=>window.TraktorAdmin&&window.TraktorAdmin.open();document.head.appendChild(sc)}}else if(window.TraktorAdmin)window.TraktorAdmin.close()}
 addEventListener('hashchange',adminCheck);
 render();updateCart();paintHours();initOrder();applySettings();setInterval(paintHours,60000);loadRemote();adminCheck();})();
 </script><script>(function(){var ad=function(){return location.hash==='#admin'};

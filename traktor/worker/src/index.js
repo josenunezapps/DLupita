@@ -46,7 +46,7 @@ const SCHEMA = [
 const SEED_SETTINGS = {
   phone: '5492901618284', address: 'Av. Maipú 1157, Ushuaia, Tierra del Fuego, Argentina', instagram: 'kiosco.traktor',
   hours: [[480, 1560], [480, 1560], [480, 1560], [480, 1560], [480, 1560], [480, 1560], [480, 1560]],   // 0=Dom … 6=Sáb · minutos desde 00:00 · cierre > 1440 = pasada la medianoche
-  hoursConfirmed: false, status: 'auto', notice: '', offers: [], deliveryFee: null, whatsappOrders: true,
+  hoursConfirmed: false, status: 'auto', notice: '', offers: [], deliveryFee: null, delivery: true, whatsappOrders: true,
   banners: [{ title: 'Panchería Traktor', text: 'Panchos y café al paso' }, { title: 'Promociones y novedades', text: 'Consultá las novedades del comercio.' }],
 };
 const SEED_PRODUCTS = [
@@ -188,7 +188,7 @@ function cleanSettings(s, cur) {
   return {
     offers, phone, address: str(s.address ?? cur.address, 150), instagram: str(s.instagram ?? cur.instagram, 40).replace(/^@/, '').replace(/[^A-Za-z0-9._]/g, ''),
     hours, hoursConfirmed: s.hoursConfirmed === undefined ? !!cur.hoursConfirmed : !!s.hoursConfirmed, status,
-    notice: str(s.notice ?? cur.notice, 140), deliveryFee, whatsappOrders: s.whatsappOrders === undefined ? cur.whatsappOrders !== false : s.whatsappOrders !== false,
+    notice: str(s.notice ?? cur.notice, 140), deliveryFee, delivery: s.delivery === undefined ? cur.delivery !== false : s.delivery !== false, whatsappOrders: s.whatsappOrders === undefined ? cur.whatsappOrders !== false : s.whatsappOrders !== false,
     banners: banners.map(b => ({ title: str(b?.title, 40), text: str(b?.text, 120) })),
   };
 }
@@ -255,6 +255,7 @@ async function api(req, env, url, ctx) {
       if (!(qty >= 1 && qty <= 50)) fail(400, 'Revisá las cantidades.');
       return { id: p.id, name: p.name, price: p.price, qty };
     });
+    if (mode === 'envio' && settings.delivery === false) fail(400, 'Este local no hace envíos. Elegí retiro en el local.');
     const delivery = mode === 'envio' ? (Number.isSafeInteger(settings.deliveryFee) ? settings.deliveryFee : null) : 0;   // null = a confirmar
     const total = items.reduce((a, x) => a + x.price * x.qty, 0) + (delivery || 0);
     const res = await env.DB.prepare('INSERT INTO orders (created, name, phone, mode, address, notes, items, total, delivery) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
