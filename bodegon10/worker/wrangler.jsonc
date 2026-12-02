@@ -1,0 +1,22 @@
+{
+  // El Carrito y Bodegón del 10 (DEMO de Zenix AR): la tienda (carpeta bodegon10/) + la API (/api/*) en un solo Worker.
+  // Base D1 propia "bodegon10": no comparte datos, pedidos, imágenes ni contraseñas con Flama ni con ninguna otra app.
+  "name": "bodegon10",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "..",
+    "binding": "ASSETS",
+    "not_found_handling": "none"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "bodegon10", "database_id": "b5a1fc9d-f6ac-42c3-b2d4-e756abc26a4f" }
+  ],
+  "routes": [
+    { "pattern": "bodegon10.zenix.com.ar", "custom_domain": true },
+    { "pattern": "zenix.com.ar/bodegon10*", "zone_name": "zenix.com.ar" },
+    { "pattern": "www.zenix.com.ar/bodegon10*", "zone_name": "zenix.com.ar" }
+  ],
+  "workers_dev": true,
+  "observability": { "enabled": true }
+}

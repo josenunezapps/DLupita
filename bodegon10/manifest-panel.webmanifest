@@ -1,0 +1,18 @@
+{
+  "id": "/panel/",
+  "name": "Panel del Bodegón del 10",
+  "short_name": "Panel Bodegón",
+  "description": "Pedidos y administración de la demo de El Carrito y Bodegón del 10.",
+  "lang": "es-AR",
+  "start_url": "/panel/#admin",
+  "scope": "/panel/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0a0b",
+  "theme_color": "#0a0a0b",
+  "icons": [
+    { "src": "/img/icon-panel-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/img/icon-panel-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/img/icon-panel-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
