@@ -1,26 +1,15 @@
 // Locutor — texto a voz en el navegador.
 // Motores: Piper (voces oficiales e importadas), Kokoro y Supertonic 3. Todo corre en el dispositivo.
-import { createPiperPhonemize } from './piper-phonemize.js?v=202611081723';
-import { TextToSpeech, UnicodeProcessor, Style } from './supertonic.js?v=202611081723';
+// La síntesis corre en un worker (engine-worker.js) para que la página no se congele; si el navegador
+// no lo permite, el mismo motor (engine.js) corre en la página.
+import * as local from './engine.js?v=202612051500';
+import { HF, PHON_FILES, KOKORO, ST_BASE, ST_MODELS, openCache, cachedBlob, memoryFiles as memFiles } from './engine.js?v=202612051500';
 
-const HF = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/';
-const ORT_DIST = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
-const PHON_WASM = 'https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize';
 const LAME = 'https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js';
-const CACHE_NAME = 'locutor-voces-v1';
 const SAMPLES = ['https://rhasspy.github.io/piper-samples/samples/', 'https://raw.githubusercontent.com/rhasspy/piper-samples/master/samples/'];
 const LOCAL = 'https://locutor.local/import/'; // claves de caché para voces importadas desde archivos
-
-const KOKORO = {
-  model: 'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model_quantized.onnx',
-  config: 'https://huggingface.co/hexgrad/Kokoro-82M/resolve/main/config.json',
-  modelSize: 92_400_000, rate: 24000, espeak: 'es-419',
-};
 const KOKORO_VOICES = [['ef_dora', 'Dora', 'mujer'], ['em_alex', 'Alex', 'hombre'], ['em_santa', 'Santa', 'hombre']];
-const ST_BASE = 'https://huggingface.co/supertone-oss-archive/supertonic-3/resolve/aafc6e32416a594460b32413efc49d7fe4ce6d46/';
-const ST_MODELS = ['duration_predictor', 'text_encoder', 'vector_estimator', 'vocoder'];
 const ST_VOICES = ['F1', 'F2', 'F3', 'F4', 'F5', 'M1', 'M2', 'M3', 'M4', 'M5'];
-const ST_STEPS = 5;
 
 const QUALITY = { x_low: 'Muy baja · muy rápida', low: 'Baja · rápida', medium: 'Media', high: 'Alta · más lenta' };
 const COUNTRY = { Argentina: 'Argentina', Mexico: 'México', Spain: 'España', Colombia: 'Colombia', Chile: 'Chile', Peru: 'Perú', 'United States': 'EE. UU.', 'United Kingdom': 'Reino Unido', Brazil: 'Brasil', Portugal: 'Portugal' };
@@ -41,10 +30,8 @@ const store = {
 /* ---------- estado ---------- */
 const voices = new Map();      // clave -> descripción unificada de la voz
 const installed = new Set();   // claves con todos sus archivos en caché
-const loaded = new Map();      // clave -> datos listos para sintetizar
+const loaded = new Map();      // clave -> { rate, espeak } de voces ya cargadas en el motor
 const downloading = new Map(); // clave -> progreso 0..1
-const memFiles = new Map();    // respaldo si el navegador no permite caché
-let kokoroModel = null, stModel = null;
 let busy = false, cancelRequested = false, result = null;
 
 const state = {
@@ -57,36 +44,6 @@ const state = {
   imports: store.get('imports', []),
 };
 
-/* ---------- red y caché ---------- */
-async function openCache() { try { return await caches.open(CACHE_NAME); } catch { return null; } }
-
-async function fetchWithProgress(url, expected, onProg) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`No se pudo descargar ${url.split('/').pop()} (error ${r.status}).`);
-  const total = Number(r.headers.get('content-length')) || expected || 0;
-  if (!r.body) { const b = await r.blob(); onProg && onProg(1); return b; }
-  const reader = r.body.getReader(); const chunks = []; let got = 0;
-  for (; ;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value); got += value.length;
-    if (total && onProg) onProg(Math.min(1, got / total));
-  }
-  onProg && onProg(1);
-  return new Blob(chunks);
-}
-
-async function cachedBlob(url, expected, onProg) {
-  if (memFiles.has(url)) return memFiles.get(url);
-  const cache = await openCache();
-  const hit = cache && await cache.match(url);
-  if (hit) { onProg && onProg(1); return hit.blob(); }
-  const blob = await fetchWithProgress(url, expected, onProg);
-  if (cache) await cache.put(url, new Response(blob));
-  else memFiles.set(url, blob);
-  return blob;
-}
-
 function loadScript(src) {
   return new Promise((res, rej) => {
     if ([...document.scripts].some(s => s.src === src)) return res();
@@ -95,30 +52,97 @@ function loadScript(src) {
   });
 }
 
-async function ensureOrt() {
-  if (!window.ort) {
-    setStatus('Descargando el motor de voz (solo la primera vez)…');
-    await loadScript(ORT_DIST + 'ort.min.js');
-  }
-  ort.env.wasm.wasmPaths = ORT_DIST;
-  ort.env.wasm.numThreads = threadCount();
-}
+/* ---------- motor: worker en segundo plano, o la página como respaldo ---------- */
+const WORKER_URL = new URL('./engine-worker.js?v=202612051500', import.meta.url);
+let engine = null, enginePromise = null, epoch = 0;
 
 function threadCount() {
-  if (!window.crossOriginIsolated || store.get('nothreads', false)) return 1;
+  if (!window.crossOriginIsolated) return 1;
+  // Si el modo multinúcleo falló, se usa modo simple por una semana y después se vuelve a probar.
+  const off = store.get('nothreads2', 0);
+  if (off && Date.now() - off < 7 * 864e5) return 1;
   return Math.max(1, Math.min(4, navigator.hardwareConcurrency || 2));
 }
 
-async function createSession(blob) {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  try {
-    return await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
-  } catch (e) {
-    if (threadCount() > 1) {
-      store.set('nothreads', true);
-      throw new Error('El motor no pudo usar varios núcleos en este dispositivo. Recargá la página: va a seguir en modo simple.');
-    }
-    throw e;
+function startWorker(threads) {
+  return new Promise((resolve, reject) => {
+    let w;
+    try { w = new Worker(WORKER_URL, { type: 'module' }); } catch (e) { reject(e); return; }
+    const pending = new Map(); let seq = 0, dead = false, ready = false;
+    const timer = setTimeout(() => { if (!ready) { w.terminate(); reject(new Error('El worker no respondió.')); } }, 25000);
+    const failAll = err => { dead = true; for (const p of pending.values()) p.reject(err); pending.clear(); };
+    const call = (cmd, args, onProg, transfer) => {
+      if (dead) return Promise.reject(new Error('El motor de voz se detuvo. Recargá la página.'));
+      return new Promise((res, rej) => {
+        const id = ++seq; pending.set(id, { resolve: res, reject: rej, onProg });
+        w.postMessage({ id, cmd, args }, transfer || []);
+      });
+    };
+    w.onmessage = e => {
+      const m = e.data;
+      if (m.ready) {
+        call('init', { threads }).then(() => {
+          ready = true; clearTimeout(timer);
+          resolve({
+            mode: 'worker', threads,
+            loadVoice: (desc, blobs) => call('loadVoice', { desc, blobs }),
+            warmPhonemizer: onProg => call('warmPhonemizer', null, onProg),
+            phonemize: (texts, lang) => call('phonemize', { texts, lang }),
+            synth: args => call('synth', args),
+            unload: args => call('unload', args),
+            terminate: () => { failAll(new Error('Motor reiniciado.')); w.terminate(); },
+          });
+        }, err => { clearTimeout(timer); w.terminate(); reject(err); });
+        return;
+      }
+      const p = pending.get(m.id); if (!p) return;
+      if ('progress' in m) { p.onProg && p.onProg(m.progress); return; }
+      pending.delete(m.id);
+      if (m.ok) p.resolve(m.result);
+      else { const err = new Error(m.error?.message || 'Error del motor de voz.'); err.code = m.error?.code; p.reject(err); }
+    };
+    w.onerror = e => {
+      e.preventDefault?.();
+      const err = new Error(e.message || 'Falló el motor de voz.');
+      if (!ready) { clearTimeout(timer); w.terminate(); reject(err); } else failAll(err);
+    };
+  });
+}
+
+async function createEngine(threads) {
+  if (window.Worker) {
+    try { engine = await startWorker(threads); epoch++; return engine; }
+    catch (e) { console.warn('[locutor] el motor en segundo plano no está disponible; uso la página.', e); }
+  }
+  local.configure({ threads });
+  engine = {
+    mode: 'page', threads,
+    loadVoice: local.loadVoice, warmPhonemizer: local.warmPhonemizer, phonemize: local.phonemize,
+    synth: local.synth, unload: async a => local.unload(a), terminate() { },
+  };
+  epoch++;
+  return engine;
+}
+
+function getEngine() {
+  if (!enginePromise) {
+    enginePromise = createEngine(threadCount());
+    enginePromise.catch(() => { enginePromise = null; });
+  }
+  return enginePromise;
+}
+
+// Si el modo multinúcleo falla, el worker se reinicia solo en modo simple y se reintenta (sin recargar).
+async function withRestart(fn) {
+  try { return await fn(); }
+  catch (e) {
+    if (e.code !== 'THREADS') throw e;
+    store.set('nothreads2', Date.now());
+    if (engine?.mode !== 'worker') throw new Error('El motor no pudo usar varios núcleos en este dispositivo. Recargá la página: va a seguir en modo simple.');
+    engine.terminate(); loaded.clear();
+    enginePromise = createEngine(1);
+    await enginePromise;
+    return fn();
   }
 }
 
@@ -244,123 +268,49 @@ async function removeVoice(key) {
     store.set('imports', state.imports); voices.delete(key);
     if (state.voice === key) { state.voice = pickDefault(); store.set('voice', state.voice); }
   }
-  if (v.engine === 'kokoro') kokoroModel = null;
-  if (v.engine === 'supertonic') stModel = null;
   for (const k of [...loaded.keys()]) if (voices.get(k)?.engine === v.engine && (v.shared || k === key)) loaded.delete(k);
   loaded.delete(key);
+  if (engine) engine.unload({ key, engine: v.engine, shared: !!v.shared, urls: v.files.map(f => f.url) }).catch(() => { });
   await refreshInstalled(); renderList(); renderVoiceCard(); renderRoles();
 }
 
+function engineDesc(v) { return { key: v.key, engine: v.engine, id: v.id, onnxUrl: v.onnxUrl, jsonUrl: v.jsonUrl }; }
+function blobsFor(v) {
+  const b = {}; for (const f of v.files) if (memFiles.has(f.url)) b[f.url] = memFiles.get(f.url);
+  return Object.keys(b).length ? b : null;
+}
+
+// Descarga la voz si hace falta y la deja lista en el motor. Devuelve { rate, espeak }.
 async function loadVoice(key, onProg) {
-  if (loaded.has(key)) return loaded.get(key);
   const v = voices.get(key);
   if (!v) throw new Error('Esa voz ya no está disponible. Elegí otra en el catálogo.');
   if (!installed.has(key)) await installVoice(key, onProg);
-  let entry;
-  if (v.engine === 'piper') {
-    const config = JSON.parse(await (await cachedBlob(v.jsonUrl)).text());
-    const blob = await cachedBlob(v.onnxUrl);
-    const session = await createSession(blob);
-    entry = { engine: 'piper', session, config, rate: config.audio?.sample_rate || 22050 };
-  } else if (v.engine === 'kokoro') {
-    if (!kokoroModel) {
-      const cfg = JSON.parse(await (await cachedBlob(KOKORO.config)).text());
-      const blob = await cachedBlob(KOKORO.model);
-      const session = await createSession(blob);
-      kokoroModel = { session, vocab: cfg.vocab || {} };
-    }
-    const r = await fetch(`./kokoro/${v.id}.bin`);
-    if (!r.ok) throw new Error('No se encontró el estilo de la voz Kokoro.');
-    entry = { engine: 'kokoro', style: new Float32Array(await r.arrayBuffer()), rate: KOKORO.rate };
-  } else {
-    if (!stModel) {
-      const cfgs = JSON.parse(await (await cachedBlob(ST_BASE + 'onnx/tts.json')).text());
-      const indexer = JSON.parse(await (await cachedBlob(ST_BASE + 'onnx/unicode_indexer.json')).text());
-      const sessions = [];
-      for (const m of ST_MODELS) {
-        const blob = await cachedBlob(`${ST_BASE}onnx/${m}.onnx`);
-        sessions.push(await createSession(blob));
-      }
-      stModel = new TextToSpeech(cfgs, new UnicodeProcessor(indexer), ...sessions);
-    }
-    const sj = JSON.parse(await (await cachedBlob(`${ST_BASE}voice_styles/${v.id}.json`)).text());
-    const tensor = s => new ort.Tensor('float32', Float32Array.from(s.data.flat(Infinity)), s.dims);
-    entry = { engine: 'supertonic', style: new Style(tensor(sj.style_ttl), tensor(sj.style_dp)), rate: stModel.sampleRate };
-  }
-  loaded.set(key, entry);
-  return entry;
+  await getEngine();
+  const meta = await withRestart(() => engine.loadVoice(engineDesc(v), blobsFor(v)));
+  loaded.set(key, meta);
+  return meta;
 }
 
-/* ---------- pronunciación (fonemizador oficial de Piper, eSpeak NG) ---------- */
-// Se crea una sola vez por sesión. Sus archivos (18 MB) se guardan en la caché de Locutor
-// y se le pasan ya cargados, para no volver a descargarlos en cada frase.
-let phonPromise = null, phonOut = [];
-function getPhonemizer(onProg) {
-  if (!phonPromise) {
-    phonPromise = (async () => {
-      const wasm = new Uint8Array(await (await cachedBlob(PHON_WASM + '.wasm', 635_212)).arrayBuffer());
-      const data = await (await cachedBlob(PHON_WASM + '.data', 18_077_249, onProg)).arrayBuffer();
-      return createPiperPhonemize({
-        print: line => phonOut.push(line),
-        printErr: msg => console.warn('[fonemizador]', msg),
-        wasmBinary: wasm,
-        getPreloadedPackage: () => data,
-        locateFile: url => url.endsWith('.wasm') ? PHON_WASM + '.wasm' : url.endsWith('.data') ? PHON_WASM + '.data' : url,
-      });
-    })();
-    phonPromise.catch(() => { phonPromise = null; });
-  }
-  return phonPromise;
+async function phonemizerCached() {
+  const cache = await openCache();
+  if (!cache) return false;
+  for (const u of PHON_FILES) if (!(await cache.match(u))) return false;
+  return true;
 }
 
-async function phonemizeAll(texts, espeakVoice) {
-  if (!texts.length) return [];
-  const mod = await getPhonemizer();
-  const run = list => {
-    phonOut = [];
-    try { mod.callMain(['-l', espeakVoice, '--input', JSON.stringify(list.map(text => ({ text }))), '--espeak_data', '/espeak-ng-data']); }
-    catch (e) { if (!(e && e.name === 'ExitStatus')) throw e; }
-    return phonOut.map(l => JSON.parse(l));
-  };
-  const all = run(texts);
-  if (all.length === texts.length) return all;
-  return texts.map(t => run([t])[0] || { phoneme_ids: [], phonemes: [] });
-}
-
-/* ---------- síntesis por motor ---------- */
-async function synthPiper(entry, ph, sid, speed, vary) {
-  const { session, config } = entry;
-  const ids = strengthenR((ph?.phoneme_ids || []).map(Number), config.phoneme_id_map);
-  if (ids.length < 3) return new Float32Array(0);
-  const inf = config.inference || {};
-  const feeds = {
-    input: new ort.Tensor('int64', BigInt64Array.from(ids, BigInt), [1, ids.length]),
-    input_lengths: new ort.Tensor('int64', BigInt64Array.from([BigInt(ids.length)]), [1]),
-    scales: new ort.Tensor('float32', Float32Array.from([(inf.noise_scale ?? 0.667) * vary, (inf.length_scale ?? 1) / speed, (inf.noise_w ?? 0.8) * vary]), [3]),
-  };
-  if ((config.num_speakers || 1) > 1) feeds.sid = new ort.Tensor('int64', BigInt64Array.from([BigInt(sid || 0)]), [1]);
-  const out = await session.run(feeds);
-  return out[session.outputNames[0]].data;
-}
-
-async function synthKokoro(entry, phRes, speed) {
-  const ph = (phRes?.phonemes || []).join('');
-  const tokens = Array.from(ph).map(c => kokoroModel.vocab[c]).filter(v => v != null).slice(0, 510);
-  if (!tokens.length) return new Float32Array(0);
-  const ids = [0, ...tokens, 0];
-  const row = Math.min(tokens.length, 509) * 256;
-  const { session } = kokoroModel;
-  const out = await session.run({
-    input_ids: new ort.Tensor('int64', BigInt64Array.from(ids, BigInt), [1, ids.length]),
-    style: new ort.Tensor('float32', entry.style.slice(row, row + 256), [1, 256]),
-    speed: new ort.Tensor('float32', Float32Array.from([speed]), [1]),
-  });
-  return (out.waveform || out[session.outputNames[0]]).data;
-}
-
-async function synthSupertonic(entry, text, speed) {
-  const { wav } = await stModel._infer([text], ['es'], entry.style, ST_STEPS, 1.05 * speed);
-  return Float32Array.from(wav);
+// Precarga en segundo plano: al tocar "Generar" la voz ya está lista.
+let warmT = null;
+function prewarm(key) {
+  clearTimeout(warmT);
+  warmT = setTimeout(async () => {
+    try {
+      if (busy || !installed.has(key)) return;
+      await getEngine();
+      if (engine.mode !== 'worker') return; // en la página, precargar la congelaría
+      const meta = await loadVoice(key);
+      if (meta.espeak && await phonemizerCached()) await engine.warmPhonemizer();
+    } catch (e) { console.warn('[locutor] precarga', e); }
+  }, 600);
 }
 
 function resample(data, from, to) {
@@ -409,19 +359,6 @@ function fixAcronyms(text) {
     const l = w.toLocaleLowerCase('es');
     return PRONOUNCEABLE.test(l) && !HARD_CLUSTER.test(l) ? l : [...w].join(' ');
   });
-}
-
-// Erre fuerte: repite el fonema /r/ (vibrante múltiple) para que la voz lo marque más.
-function strengthenR(ids, map) {
-  if (!$('#strongr').checked) return ids;
-  const r = map?.r?.[0], pad = map?._?.[0] ?? 0;
-  if (r == null) return ids;
-  const out = [];
-  for (let i = 0; i < ids.length; i++) {
-    out.push(ids[i]);
-    if (ids[i] === r && ids[i + 1] === pad) out.push(pad, r);
-  }
-  return out;
 }
 
 const ROLE_RE = /^\s*([\p{L}\p{N}][\p{L}\p{N} _-]{0,23}):\s*(.+)$/u;
@@ -480,56 +417,66 @@ async function generate() {
   setBusy(true); setBar(0);
   const pieces = [], subs = []; let t = 0, rate = 22050, stopped = false;
   try {
-    await ensureOrt();
     const jobs = buildJobs(raw);
     const keys = [...new Set(jobs.map(j => j.voice))];
-    for (const key of keys) {
-      const label = voices.get(key)?.name || key;
-      setStatus(installed.has(key) ? `Cargando la voz ${label}…` : `Descargando la voz ${label}…`);
-      await loadVoice(key, p => { setBar(p * 100); setStatus(`Descargando la voz ${label}… ${Math.round(p * 100)} %`); });
-      if (cancelRequested) throw new Error('Generación detenida.');
+    if (!engine) setStatus('Preparando el motor de voz…');
+    await getEngine();
+    // Carga de voces (si el motor se reinicia a mitad de camino, se vuelve a cargar todo una vez).
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const ep = epoch;
+      for (const key of keys) {
+        const label = voices.get(key)?.name || key;
+        if (!loaded.has(key)) setStatus(installed.has(key) ? `Cargando la voz ${label}…` : `Descargando la voz ${label}…`);
+        await loadVoice(key, p => { setBar(p * 100); setStatus(`Descargando la voz ${label}… ${Math.round(p * 100)} %`); });
+        if (cancelRequested) throw new Error('Generación detenida.');
+      }
+      if (ep === epoch) break;
     }
     rate = Math.max(...keys.map(k => loaded.get(k).rate));
 
     // Pronunciación de todas las frases de una vez, agrupadas por idioma.
     const byLang = new Map();
     jobs.forEach((job, i) => {
-      const e = loaded.get(job.voice);
-      const lang = e.engine === 'piper' ? (e.config.espeak?.voice || 'es') : e.engine === 'kokoro' ? KOKORO.espeak : null;
+      const lang = loaded.get(job.voice).espeak;
       if (lang) { if (!byLang.has(lang)) byLang.set(lang, []); byLang.get(lang).push(i); }
     });
     if (byLang.size) {
       setStatus('Preparando la pronunciación…');
-      await getPhonemizer(p => { setBar(p * 100); setStatus(`Descargando el motor de pronunciación (solo la primera vez)… ${Math.round(p * 100)} %`); });
+      await engine.warmPhonemizer(p => { setBar(p * 100); setStatus(`Descargando el motor de pronunciación (solo la primera vez)… ${Math.round(p * 100)} %`); });
       for (const [lang, idx] of byLang) {
-        const res = await phonemizeAll(idx.map(i => jobs[i].text), lang);
+        const res = await engine.phonemize(idx.map(i => jobs[i].text), lang);
         idx.forEach((i, k) => { jobs[i].ph = res[k]; });
       }
     }
 
     const speed = Number($('#speed').value), pause = Number($('#pause').value), vary = Number($('#vary').value);
+    const strongR = $('#strongr').checked;
+    // Se piden las frases de a dos por adelantado: el motor nunca queda esperando a la página.
+    const ahead = []; let next = 0;
+    const fill = () => {
+      while (ahead.length < 2 && next < jobs.length) {
+        const j = jobs[next++];
+        ahead.push(engine.synth({ key: j.voice, ph: j.ph, text: j.text, sid: j.sid, speed, vary, strongR }).then(a => ({ a }), e => ({ e })));
+      }
+    };
     for (let i = 0; i < jobs.length; i++) {
       if (cancelRequested) { stopped = true; break; }
-      const job = jobs[i]; const entry = loaded.get(job.voice);
+      const job = jobs[i];
       setStatus(`Leyendo frase ${i + 1} de ${jobs.length}…${live ? ' Ya podés ir escuchando.' : ''}`); setBar((i / jobs.length) * 100);
-      await tick();
-      let audio;
-      try {
-        if (entry.engine === 'piper') audio = await synthPiper(entry, job.ph, job.sid, speed, vary);
-        else if (entry.engine === 'kokoro') audio = await synthKokoro(entry, job.ph, speed);
-        else audio = await synthSupertonic(entry, job.text, speed);
-      } catch (e) {
-        console.error(e);
-        throw new Error(`No se pudo leer la frase ${i + 1}: ${e.message || e}`);
-      }
+      fill();
+      const res = await ahead.shift();
+      if (res.e) { console.error(res.e); throw new Error(`No se pudo leer la frase ${i + 1}: ${res.e.message || res.e}`); }
+      if (cancelRequested) { stopped = true; break; }
+      let audio = res.a;
       if (!audio.length) continue;
-      audio = resample(audio, entry.rate, rate);
+      audio = resample(audio, loaded.get(job.voice).rate, rate);
       const gap = i < jobs.length - 1 ? (job.paraEnd ? pause * 2 : pause) : 0;
       liveAppend(audio, rate, gap);
       pieces.push(audio);
       subs.push({ start: t, end: t + audio.length / rate, text: job.display });
       t += audio.length / rate;
       if (gap) { pieces.push(new Float32Array(Math.round(gap * rate))); t += gap; }
+      if (engine.mode === 'page') await tick(); // deja respirar a la página entre frases
     }
     if (!pieces.length) throw new Error(stopped ? 'Generación detenida.' : 'No se generó audio. Revisá que el texto tenga palabras.');
     const total = pieces.reduce((n, p) => n + p.length, 0);
@@ -595,7 +542,7 @@ async function importFromUrl() {
     meta.size = blob.size;
     finishImport(meta);
     await refreshInstalled(); renderLangs(); renderList(); renderVoiceCard(); renderRoles();
-    box.textContent = `Listo: "${meta.name}" quedó en tu catálogo y seleccionada.`;
+    box.textContent = `Listo: "${meta.name}" quedó en tu catálogo y seleccionada.`; prewarm(state.voice);
     $('#impUrl').value = ''; $('#impName').value = '';
   } catch (e) {
     box.className = 'status err'; box.textContent = e.message || 'No se pudo importar la voz.';
@@ -623,6 +570,7 @@ async function importFromFiles(files) {
     }
     finishImport(meta);
     await refreshInstalled(); renderLangs(); renderList(); renderVoiceCard(); renderRoles();
+    prewarm(state.voice);
     box.textContent = cache ? `Listo: "${meta.name}" quedó guardada y seleccionada.` : `"${meta.name}" se cargó solo para esta sesión: este navegador no permite guardarla.`;
     $('#impName').value = '';
   } catch (e) {
@@ -677,10 +625,18 @@ function drawWave() {
   const cs = getComputedStyle(document.documentElement);
   const played = cs.getPropertyValue('--accent').trim(), rest = cs.getPropertyValue('--muted').trim();
   const p = $('#player'); const frac = p.duration ? p.currentTime / p.duration : 0;
-  const bars = Math.max(20, Math.floor(w / 3)); const step = Math.floor(result.samples.length / bars) || 1;
+  const bars = Math.max(20, Math.floor(w / 3));
+  // Los picos se calculan una sola vez por grabación y ancho (antes se recorría todo el audio en cada redibujo).
+  if (!result.peaks || result.peaks.length !== bars) {
+    const step = Math.floor(result.samples.length / bars) || 1; const pk = new Float32Array(bars);
+    for (let i = 0; i < bars; i++) {
+      let m = 0; for (let j = i * step; j < (i + 1) * step && j < result.samples.length; j += 4) { const a = Math.abs(result.samples[j]); if (a > m) m = a; }
+      pk[i] = m;
+    }
+    result.peaks = pk;
+  }
   for (let i = 0; i < bars; i++) {
-    let m = 0; for (let j = i * step; j < (i + 1) * step && j < result.samples.length; j += 4) { const a = Math.abs(result.samples[j]); if (a > m) m = a; }
-    const bh = Math.max(1.5, m * (h - 14));
+    const bh = Math.max(1.5, result.peaks[i] * (h - 14));
     const on = (i / bars) < frac;
     ctx.fillStyle = on ? played : rest; ctx.globalAlpha = on ? 1 : 0.55;
     ctx.fillRect(i * 3, (h - bh) / 2, 2, bh);
@@ -707,21 +663,18 @@ function stopPreview() { preview.pause(); previewKey = null; refreshPreviewButto
 
 async function synthSample(key) {
   const v = voices.get(key);
-  await ensureOrt();
-  const entry = await loadVoice(key, p => setStatus(`Descargando ${v.name}… ${Math.round(p * 100)} %`));
+  const meta = await loadVoice(key, p => setStatus(`Descargando ${v.name}… ${Math.round(p * 100)} %`));
   const text = SAMPLE_TEXT(v.name);
-  let audio;
-  if (entry.engine === 'supertonic') audio = await synthSupertonic(entry, text, 1);
-  else {
+  let ph = null;
+  if (meta.espeak) {
     setStatus(`Preparando la muestra de ${v.name}…`);
-    await getPhonemizer(p => setStatus(`Descargando el motor de pronunciación (solo la primera vez)… ${Math.round(p * 100)} %`));
-    const lang = entry.engine === 'piper' ? (entry.config.espeak?.voice || 'es') : KOKORO.espeak;
-    const [ph] = await phonemizeAll([text], lang);
-    audio = entry.engine === 'piper' ? await synthPiper(entry, ph, 0, 1, 1) : await synthKokoro(entry, ph, 1);
+    await engine.warmPhonemizer(p => setStatus(`Descargando el motor de pronunciación (solo la primera vez)… ${Math.round(p * 100)} %`));
+    [ph] = await engine.phonemize([text], meta.espeak);
   }
+  const audio = await engine.synth({ key, ph, text, sid: 0, speed: 1, vary: 1, strongR: $('#strongr').checked });
   let peak = 0; for (const x of audio) peak = Math.max(peak, Math.abs(x));
   const out = Float32Array.from(audio, x => peak ? x * Math.min(0.95 / peak, 4) : x);
-  return toWav(out, entry.rate);
+  return toWav(out, meta.rate);
 }
 
 async function playGenerated(key) {
@@ -923,8 +876,8 @@ $('#list').addEventListener('click', async e => {
   const key = btn.closest('.vrow').dataset.key;
   try {
     if (btn.dataset.act === 'hear') { playPreview(key, 0); return; }
-    if (btn.dataset.act === 'use') { state.voice = key; state.sid = 0; store.set('voice', key); store.set('sid', 0); renderVoiceCard(); renderList(); renderRoles(); }
-    if (btn.dataset.act === 'get') await installVoice(key, p => setStatus(`Descargando ${voices.get(key).name}… ${Math.round(p * 100)} %`));
+    if (btn.dataset.act === 'use') { state.voice = key; state.sid = 0; store.set('voice', key); store.set('sid', 0); renderVoiceCard(); renderList(); renderRoles(); prewarm(key); }
+    if (btn.dataset.act === 'get') { await installVoice(key, p => setStatus(`Descargando ${voices.get(key).name}… ${Math.round(p * 100)} %`)); if (key === state.voice) prewarm(key); }
     if (btn.dataset.act === 'del') await removeVoice(key);
     if (btn.dataset.act !== 'use') setStatus('');
   } catch (err) { setStatus(err.message, true); }
@@ -963,4 +916,5 @@ try {
   setStatus(e.message, true);
 } finally {
   renderLangs(); renderVoiceCard(); renderList(); renderRoles();
+  if (state.voice) prewarm(state.voice);
 }
