@@ -1,0 +1,21 @@
+{
+  // Estudio Aurora: la página de turnos (carpeta demos/estudio-aurora-turnos) + la API (/api/*) en un solo Worker.
+  "name": "aurora",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "..",
+    "binding": "ASSETS",
+    "not_found_handling": "none"
+  },
+  "d1_databases": [
+    { "binding": "SG_DB", "database_name": "aurora", "database_id": "ca65000f-52c5-4c14-b294-cb747a3cfde0" }
+  ],
+  // DEMO = "1": demo pública, el panel se abre sin contraseña. Para un cliente real: "0" y cargar owner_email en kv.
+  "vars": { "DEMO": "1" },
+  "routes": [
+    { "pattern": "aurora.zenix.com.ar", "custom_domain": true }
+  ],
+  "workers_dev": true,
+  "observability": { "enabled": true }
+}

@@ -1,14 +1,19 @@
-// API de turnos de Sebastián González (Cloudflare D1). Proyecto de Cloudflare Pages propio. Binding: SG_DB · Secreto: RESEND_API_KEY
-// Mails: usa RESEND_API_KEY (ya configurado en el sitio).
+// Estudio Aurora · app de turnos en un solo Worker de Cloudflare: la página (assets) + la API (/api/*) + la base D1 "aurora".
+// Binding: SG_DB · Secreto opcional: RESEND_API_KEY (mails) · Variable DEMO="1": panel abierto sin contraseña (demo pública).
 //
 // Públicas:  GET public · POST bookings · POST mine {phone,code} · POST cancel {id,phone}
+//            GET club/card/:token  (tarjeta del club, con el link del cliente)
 // Cuenta:    GET status · POST send-code {email,purpose} · POST verify-code {code,purpose} · POST login · POST logout
 // Panel:     GET admin/state · PUT admin/bookings|blocks|settings
+//            GET admin/club · POST admin/club {action: add|stamp|redeem|undo|delete, cid?, name?, phone?} · PUT admin/club-settings
 //            POST admin/setup {password,password2,phone} (primer ingreso o recuperación, tras el código)
 //            GET admin/account · POST admin/password {current,password,password2}
 //            POST admin/recovery {current,phone}  (el mail solo lo cambia Zenix AR)
+// La reserva acepta además {clubToken, useReward, ref} y responde {club:{...}}.
 
-const SITE = "https://estudioaurora.zenix.com.ar";
+import { prepareBooking, afterBooking, onBookingStatus, publicCard, publicClub, clubInfo, adminClub, adminAction, cleanClub, ClubError } from "./club.js";
+
+const SITE = "https://aurora.zenix.com.ar";
 const BUSINESS = "Estudio Aurora";
 const MAIL_FROM = "Turnos Estudio Aurora <turnos@zenix.com.ar>";
 const COOKIE = "sg_admin";
@@ -171,11 +176,22 @@ async function notifyOwner(env, kind, b, svcName) {
   const preview = `${b.name} ${isNew ? "reservó" : "canceló"} ${svcName} para el ${prettyDate(b.date)} a las ${b.time} h`;
   return sendMail(env, to, subject, mailLayout(title, intro, rows, ["ABRIR MI PANEL", SITE + "/admin/"], preview), b.email);
 }
-async function mailClient(env, b, svcName) {
+async function mailClient(env, b, svcName, club) {
   if (!isEmail(b.email)) return false;
   const rows = [["Servicio", esc(svcName)], ["Día", esc(prettyDate(b.date))], ["Hora", esc(b.time) + " h"], ["Dirección", "Palermo, CABA"], ["Nº de turno", esc(b.id)]];
+  let intro = `Hola ${esc(b.name)}, te esperamos. Si necesitás cancelar, entrá en "Mis turnos" con tu teléfono y este número de turno, hasta ${CANCEL_LIMIT_HOURS} h antes.`;
+  let button = ["VER MIS TURNOS", SITE + "/"];
+  // club de clientes: el sello y el link de la tarjeta van en la confirmación
+  if (club && club.token) {
+    const next = Math.min(club.stamps + 1, club.goal), link = `${SITE}/?club=${club.token}`;
+    if (club.rewardUsed) rows.push(["Club", "🎁 Usás tu premio: " + esc(club.reward)]);
+    else rows.push(["Club", `⭐ Con esto sumás un sello, vas a quedar en ${next}/${club.goal}`]);
+    rows.push(["Tu tarjeta", `<a href="${link}" style="color:#9a6b38">${esc(link.replace("https://", ""))}</a>`]);
+    intro += `<br><br>Cuando te atendamos se suma tu sello del club. Con ${club.goal} sellos te llevás: ${esc(club.reward)}.`;
+    button = ["VER MI TARJETA DEL CLUB", link];
+  }
   return sendMail(env, b.email, `Tu turno con ${BUSINESS}: ${prettyDate(b.date)} ${b.time} h`,
-    mailLayout("¡Tu turno está confirmado!", `Hola ${esc(b.name)}, te esperamos. Si necesitás cancelar, entrá en "Mis turnos" con tu teléfono y este número de turno, hasta ${CANCEL_LIMIT_HOURS} h antes.`, rows, ["VER MIS TURNOS", SITE + "/"], `Te esperamos el ${prettyDate(b.date)} a las ${b.time} h en Palermo, CABA`));
+    mailLayout("¡Tu turno está confirmado!", intro, rows, button, `Te esperamos el ${prettyDate(b.date)} a las ${b.time} h en Palermo, CABA`));
 }
 
 async function mailClientCancel(env, b, svcName) {
@@ -223,9 +239,18 @@ function cleanBooking(b) {
     id: str(b.id, 60), name: str(b.name, 80).trim(), phone: str(b.phone, 30), email: str(b.email, 120).trim(), notes: str(b.notes, 500),
     serviceId: str(b.serviceId, 40), barberId: str(b.barberId, 40), date: str(b.date, 10), time: str(b.time, 5),
     duration: Math.max(15, Math.min(300, Number(b.duration) || 30)), price: Math.max(0, Number(b.price) || 0),
-    status: ["confirmed", "pending", "cancelled"].includes(b.status) ? b.status : "confirmed",
+    status: ["confirmed", "pending", "cancelled", "attended"].includes(b.status) ? b.status : "confirmed",
     createdAt: str(b.createdAt || new Date().toISOString(), 40),
   };
+}
+// datos del club que guarda el servidor y el panel no puede cambiar (se conservan al guardar desde el panel)
+const KEEP = ["rewardName", "rewardService", "listPrice"];
+const keepClubFields = (b, old) => { for (const k of KEEP) if (old && old[k] !== undefined) b[k] = old[k]; return b; };
+
+async function clubSettings(env) {
+  let club = {};
+  try { club = JSON.parse(await kvGet(env, "club", "{}")) || {}; } catch {}
+  return { club };
 }
 
 async function slotProblem(env, b, exceptId = "") {
@@ -248,11 +273,21 @@ const saveBooking = (env, b, ip = "") =>
 
 const normCode = (c) => { const x = String(c || "").toUpperCase().replace(/[^A-Z0-9-]/g, ""); return x.startsWith("SG-") ? x : "SG-" + x; };
 
+// ---------- worker: página + API ----------
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/")) return api(request, env, url.pathname.slice(5));
+    return env.ASSETS.fetch(request);
+  },
+};
+
 // ---------- handler ----------
-export async function onRequest({ request, env, params, waitUntil }) {
+async function api(request, env, rawPath) {
   if (!env.SG_DB) return json({ error: "Falta configurar la base de datos (binding SG_DB)" }, 500);
+  const DEMO = env.DEMO === "1";
   const later = (p) => Promise.race([Promise.resolve(p).then((r) => r, () => false), new Promise((res) => setTimeout(() => res("timeout"), 6000))]);
-  const path = (Array.isArray(params.path) ? params.path.join("/") : String(params.path || "")).replace(/\/+$/, "");
+  const path = String(rawPath || "").replace(/\/+$/, "");
   const method = request.method;
   let body = {};
   if (method === "POST" || method === "PUT") {
@@ -264,9 +299,13 @@ export async function onRequest({ request, env, params, waitUntil }) {
   try {
     // ===== públicas =====
     if (path === "public" && method === "GET") {
-      const all = await loadAll(env);
+      const [all, cs] = await Promise.all([loadAll(env), clubSettings(env)]);
       const bookings = all.bookings.filter((b) => b.status !== "cancelled").map((b) => ({ id: "", date: b.date, time: b.time, duration: b.duration, barberId: b.barberId, serviceId: b.serviceId, status: b.status, price: 0, phone: "", name: "" }));
-      return json({ bookings, blocks: all.blocks.map((x) => ({ ...x, note: "" })), settings: all.settings });
+      return json({ bookings, blocks: all.blocks.map((x) => ({ ...x, note: "" })), settings: all.settings, club: publicClub(cs), demo: DEMO });
+    }
+
+    if (path.startsWith("club/card/") && method === "GET") {
+      return json({ card: await publicCard(env.SG_DB, await clubSettings(env), path.slice("club/card/".length)) });
     }
 
     if (path === "bookings" && method === "POST") {
@@ -296,9 +335,23 @@ export async function onRequest({ request, env, params, waitUntil }) {
       if (exists) return json({ error: "Probá de nuevo" }, 409);
       const problem = await slotProblem(env, b);
       if (problem) return json({ error: problem }, 409);
+      // club de clientes: identifica al cliente por teléfono y, si lo pide con su tarjeta, aplica el premio
+      const cs = await clubSettings(env);
+      const prep = await prepareBooking(env.SG_DB, cs, { phone: b.phone, name: b.name, token: str(body.clubToken, 20), useReward: !!body.useReward, ref: str(body.ref, 20) });
+      if (prep && prep.reward) {
+        const ri = prep.club.rewardItem, rs = ri && cat.services[ri.id];
+        b.rewardName = prep.club.reward;
+        if (rs) {
+          b.rewardService = ri.id;
+          // si el servicio del premio es el que reserva, el turno va sin cargo; si es otro, se suma sin cargo
+          if (ri.id === b.serviceId) { b.listPrice = b.price; b.price = 0; }
+        }
+      }
       await saveBooking(env, b, ip).run();
-      const mailed = await later(Promise.all([notifyOwner(env, "new", b, svc.name), mailClient(env, b, svc.name)]));
-      return json({ ok: true, booking: b, mailed });
+      if (prep) await env.SG_DB.prepare("UPDATE bookings SET club_cid=?, reward=? WHERE id=?").bind(prep.customer.id, prep.reward ? 1 : 0, b.id).run();
+      const club = await afterBooking(env.SG_DB, prep, b.id);
+      const mailed = await later(Promise.all([notifyOwner(env, "new", b, svc.name), mailClient(env, b, svc.name, club)]));
+      return json({ ok: true, booking: b, mailed, club });
     }
 
     if (path === "mine" && method === "POST") {
@@ -313,13 +366,15 @@ export async function onRequest({ request, env, params, waitUntil }) {
     }
 
     if (path === "cancel" && method === "POST") {
-      const row = await env.SG_DB.prepare("SELECT data FROM bookings WHERE id=? AND phone=?").bind(str(body.id, 60), digits(body.phone)).first();
+      const row = await env.SG_DB.prepare("SELECT data, club_cid, reward FROM bookings WHERE id=? AND phone=?").bind(str(body.id, 60), digits(body.phone)).first();
       if (!row) return json({ error: "Turno no encontrado" }, 404);
       const b = JSON.parse(row.data);
       if (b.status === "cancelled") return json({ ok: true });
+      if (b.status === "attended") return json({ error: "Ese turno ya fue atendido." }, 409);
       if (startMs(b.date, b.time) - Date.now() < CANCEL_LIMIT_HOURS * 3600000) return json({ error: `Faltan menos de ${CANCEL_LIMIT_HOURS} h para el turno. Para cancelarlo escribí por WhatsApp.` }, 403);
       b.status = "cancelled";
       await saveBooking(env, b).run();
+      await onBookingStatus(env.SG_DB, await clubSettings(env), { id: b.id, club_cid: row.club_cid, reward: row.reward, price: b.price }, "cancelled");
       const svc = (await catalog(env)).services[b.serviceId];
       const mailed = await later(Promise.all([notifyOwner(env, "cancel", b, svc ? svc.name : b.serviceId), mailClientCancel(env, b, svc ? svc.name : b.serviceId)]));
       return json({ ok: true, mailed });
@@ -389,6 +444,11 @@ export async function onRequest({ request, env, params, waitUntil }) {
     }
 
     // ===== panel =====
+    if (path.startsWith("admin/") && DEMO) {
+      // demo pública: el panel se abre sin contraseña y no hay cuenta para administrar
+      if (/^admin\/(setup|account|password|recovery)$/.test(path)) return json({ error: "En la demo no hay cuenta real." }, 400);
+      return await adminRoutes(env, path, method, body);
+    }
     if (path.startsWith("admin/")) {
       const token = await session(env, request);
       if (!token) return json({ error: "No autorizado" }, 401);
@@ -436,51 +496,76 @@ export async function onRequest({ request, env, params, waitUntil }) {
         await kvSet(env, "recovery_phone", phone).run();
         return json({ ok: true });
       }
-      if (path === "admin/state" && method === "GET") return json(await loadAll(env));
-
-      if (path === "admin/account" && method === "GET") {
-        return json({ email: await kvGet(env, "recovery_email"), phone: await kvGet(env, "recovery_phone") });
-      }
-      if (path === "admin/password" && method === "POST") {
-        if (!(await checkPassword(env, body.current))) return json({ error: "La contraseña actual no es correcta" }, 400);
-        const problem = passwordProblem(body.password, body.password2);
-        if (problem) return json({ error: problem }, 400);
-        if (body.password === body.current) return json({ error: "La nueva contraseña tiene que ser distinta" }, 400);
-        await env.SG_DB.batch([kvSet(env, "admin_hash", await hashPassword(body.password)), env.SG_DB.prepare("DELETE FROM sessions WHERE token!=?").bind(token)]);
-        return json({ ok: true });
-      }
-      if (path === "admin/recovery" && method === "POST") {
-        if (!(await checkPassword(env, body.current))) return json({ error: "La contraseña actual no es correcta" }, 400);
-        const email = str(body.email, 120).trim().toLowerCase(), phone = str(body.phone, 30).trim();
-        if (!isEmail(email)) return json({ error: "Ingresá un email válido" }, 400);
-        if (digits(phone).length < 10) return json({ error: "Ingresá tu celular con código de área" }, 400);
-        await env.SG_DB.batch([kvSet(env, "recovery_email", email), kvSet(env, "recovery_phone", phone), kvSet(env, "notify_email", email)]);
-        return json({ ok: true });
-      }
-      if (path === "admin/bookings" && method === "PUT") {
-        // Solo actualiza los turnos enviados (nunca borra): no pisa reservas nuevas hechas con el panel abierto
-        const list = (Array.isArray(body) ? body : []).map(cleanBooking).filter((b) => b.id && isDate(b.date));
-        if (list.length) await env.SG_DB.batch(list.map((b) => saveBooking(env, b)));
-        return json({ ok: true });
-      }
-      if (path === "admin/blocks" && method === "PUT") {
-        const list = (Array.isArray(body) ? body : []).filter((x) => x && x.id && isDate(x.date));
-        await env.SG_DB.batch([
-          env.SG_DB.prepare("DELETE FROM blocks"),
-          ...list.map((x) => env.SG_DB.prepare("INSERT INTO blocks (id,date,start,end,barber_id,note) VALUES (?,?,?,?,?,?)").bind(str(x.id, 60), x.date, str(x.start, 5), str(x.end, 5), str(x.barberId || "all", 40), str(x.note, 200))),
-        ]);
-        return json({ ok: true });
-      }
-      if (path === "admin/settings" && method === "PUT") {
-        const value = JSON.stringify(body && typeof body === "object" ? body : {});
-        if (value.length > 60000) return json({ error: "Ajustes demasiado grandes" }, 400);
-        await kvSet(env, "settings", value).run();
-        return json({ ok: true });
-      }
+      return await adminRoutes(env, path, method, body);
     }
 
     return json({ error: "Ruta no encontrada" }, 404);
   } catch (err) {
+    if (err instanceof ClubError) return json({ error: err.message }, err.status);
     return json({ error: "Error del servidor" }, 500);
   }
+}
+
+// ---------- panel (ya autorizado) ----------
+async function adminRoutes(env, path, method, body) {
+  const db = env.SG_DB;
+  if (path === "admin/state" && method === "GET") {
+    const [all, rows, cs] = await Promise.all([loadAll(env), db.prepare("SELECT id, club_cid, reward FROM bookings WHERE club_cid IS NOT NULL").all(), clubSettings(env)]);
+    const byId = new Map(rows.results.map((r) => [r.id, r]));
+    const info = await clubInfo(db, rows.results.map((r) => r.club_cid));
+    for (const b of all.bookings) {
+      const r = byId.get(b.id);
+      if (r && info[r.club_cid]) { b.club = info[r.club_cid]; if (r.reward) b.reward = true; }
+    }
+    return json({ ...all, club: cs.club, demo: env.DEMO === "1" });
+  }
+  if (path === "admin/bookings" && method === "PUT") {
+    // Solo actualiza los turnos enviados (nunca borra): no pisa reservas nuevas hechas con el panel abierto
+    const list = (Array.isArray(body) ? body : []).map(cleanBooking).filter((b) => b.id && isDate(b.date));
+    if (!list.length) return json({ ok: true });
+    const olds = new Map();
+    for (const b of list) {
+      const r = await db.prepare("SELECT data, status, club_cid, reward FROM bookings WHERE id=?").bind(b.id).first();
+      if (r) { olds.set(b.id, r); keepClubFields(b, JSON.parse(r.data)); }
+    }
+    await db.batch(list.map((b) => saveBooking(env, b)));
+    // club: sello al pasar a Atendido, se descuenta si se deshace o se cancela, y el premio vuelve si se cancela
+    const cs = await clubSettings(env);
+    for (const b of list) {
+      const old = olds.get(b.id);
+      if (old && old.club_cid && old.status !== b.status) await onBookingStatus(db, cs, { id: b.id, club_cid: old.club_cid, reward: old.reward, price: b.price }, b.status);
+    }
+    return json({ ok: true });
+  }
+  if (path === "admin/blocks" && method === "PUT") {
+    const list = (Array.isArray(body) ? body : []).filter((x) => x && x.id && isDate(x.date));
+    await db.batch([
+      db.prepare("DELETE FROM blocks"),
+      ...list.map((x) => db.prepare("INSERT INTO blocks (id,date,start,end,barber_id,note) VALUES (?,?,?,?,?,?)").bind(str(x.id, 60), x.date, str(x.start, 5), str(x.end, 5), str(x.barberId || "all", 40), str(x.note, 200))),
+    ]);
+    return json({ ok: true });
+  }
+  if (path === "admin/settings" && method === "PUT") {
+    const value = JSON.stringify(body && typeof body === "object" ? body : {});
+    if (value.length > 60000) return json({ error: "Ajustes demasiado grandes" }, 400);
+    await kvSet(env, "settings", value).run();
+    return json({ ok: true });
+  }
+  // ===== club de clientes =====
+  if (path === "admin/club" && method === "GET") return json(await adminClub(db, await clubSettings(env)));
+  if (path === "admin/club" && method === "POST") {
+    const r = await adminAction(db, await clubSettings(env), { action: str(body.action, 20), cid: str(body.cid, 40), name: str(body.name, 80), phone: str(body.phone, 30) });
+    return json({ ok: true, customer: r && r.id ? r : null });
+  }
+  if (path === "admin/club-settings" && method === "PUT") {
+    const cs = await clubSettings(env);
+    const club = cleanClub(body && typeof body === "object" ? body : {}, cs.club);
+    if (club.rewardItem) {
+      const cat = await catalog(env);
+      if (!cat.services[club.rewardItem.id]) club.rewardItem = null;
+    }
+    await kvSet(env, "club", JSON.stringify(club)).run();
+    return json({ ok: true, club });
+  }
+  return json({ error: "Ruta no encontrada" }, 404);
 }

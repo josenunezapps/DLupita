@@ -28,6 +28,8 @@
       cache.bookings = r.data.bookings || [];
       cache.blocks = r.data.blocks || [];
       cache.settings = r.data.settings || {};
+      SGS.club = r.data.club || null;
+      SGS.demo = !!r.data.demo;
       online = true; state = 'ok';
       return true;
     }
@@ -36,10 +38,13 @@
     else state = 'offline';
     return false;
   }
-  load();
-
   var SGS = {
     lastError: '',
+    lastClub: null,
+    club: null,
+    demo: false,
+    // vuelve a leer la agenda (por ejemplo, para ver los sellos actualizados después de marcar un turno)
+    reload: function () { return load(); },
     getItem: function (k) {
       var n = KEYS[k];
       if (!n) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -71,10 +76,13 @@
         if (!b.id) return b;
         if (!old) {
           var hp = document.getElementById('hp-website');
-          var payload = Object.assign({}, b, { _t: LOADED_AT, _hp: hp ? hp.value : '' });
+          var extra = typeof window.clubExtra === 'function' ? window.clubExtra() : {};
+          var payload = Object.assign({}, b, extra, { _t: LOADED_AT, _hp: hp ? hp.value : '' });
           r = req('POST', 'bookings', payload);
           if (r.status !== 200) { SGS.lastError = r.data.error || 'No se pudo guardar el turno'; throw new Error(SGS.lastError); }
-          return Object.assign(b, { price: r.data.booking.price, duration: r.data.booking.duration });
+          SGS.lastClub = r.data.club || null;
+          var nb = r.data.booking;
+          return Object.assign(b, { price: nb.price, duration: nb.duration }, nb.rewardName ? { rewardName: nb.rewardName, rewardService: nb.rewardService, listPrice: nb.listPrice } : {});
         }
         if (old.status !== 'cancelled' && b.status === 'cancelled') {
           r = req('POST', 'cancel', { id: b.id, phone: b.phone });
@@ -102,6 +110,7 @@
     isOnline: function () { return online; }
   };
   window.SGS = SGS;
+  load();
 
   // ===== Diálogos propios (reemplazan los de Chrome: "zenix.com.ar dice…") =====
   (function () {
@@ -334,7 +343,8 @@
     if (bar) {
       var wrap = document.createElement('div');
       wrap.style.cssText = 'display:flex;gap:8px;align-items:center';
-      [['Mi cuenta', showAccount], ['Cerrar sesión', function () { req('POST', 'logout', {}); go(); }]].forEach(function (x) {
+      (SGS.demo ? [['Modo demo', function () { window.sgAlert({ title: 'Panel de demostración', text: 'Este panel está abierto para que lo pruebes. Usá datos ficticios: lo que cargues lo ven quienes prueban la demo.' }); }]]
+        : [['Mi cuenta', showAccount], ['Cerrar sesión', function () { req('POST', 'logout', {}); go(); }]]).forEach(function (x) {
         var b = document.createElement('button');
         b.type = 'button'; b.className = 'back'; b.textContent = x[0]; b.style.cssText = 'cursor:pointer;background:none;font:inherit';
         b.addEventListener('click', x[1]);
