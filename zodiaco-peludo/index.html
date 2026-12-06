@@ -64,6 +64,8 @@ label.chip:has(input:checked){background:var(--plum);color:#fff;border-color:var
 .f .date input{width:100%;min-height:50px;border:2px solid var(--line);border-radius:14px;padding:8px 10px;background:var(--bg);color:var(--ink);text-align:center;font-weight:800;font-size:18px}
 .f .date input::placeholder{color:var(--soft);font-weight:600}
 .f .date input:focus{border-color:var(--coral);outline:none}
+.lsg{margin:8px 0 0;padding:8px 12px;border-radius:12px;background:var(--plum);color:#fff;font-weight:800}
+.lsg.bad{background:var(--coral)}
 .err{margin:6px 0 0;color:var(--coral);font-weight:800;font-size:14px}
 .signs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .signs button{min-height:60px;border:2px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);cursor:pointer;display:grid;place-items:center;gap:0;padding:4px 2px;line-height:1.1}
@@ -110,8 +112,9 @@ label.chip:has(input:checked){background:var(--plum);color:#fff;border-color:var
         <input id="mm" inputmode="numeric" maxlength="2" placeholder="Mes" aria-label="Mes" autocomplete="off">
         <input id="yy" inputmode="numeric" maxlength="4" placeholder="Año" aria-label="Año" autocomplete="off">
       </div>
+      <p class="lsg" id="lsg" hidden></p>
       <p class="err" id="ferr" hidden></p></div>
-    <div><span class="t">Tu signo <span class="opt">(opcional, para la compatibilidad)</span></span>
+    <div><span class="t">Y vos, ¿de qué signo sos? <span class="opt">(opcional: es tu signo, para ver si son compatibles)</span></span>
       <div class="signs" id="os"></div></div>
     <div class="photo"><span class="av" id="pv" aria-hidden="true"></span><div><span class="t">Foto <span class="opt">(opcional)</span></span><label class="btn alt sm" for="ph" id="phl">Elegir foto</label><input id="ph" type="file" accept="image/*" class="vh"></div></div>
     <button class="btn wide" type="submit">Consultar a las estrellas</button>
@@ -183,6 +186,7 @@ label.chip:has(input:checked){background:var(--plum);color:#fff;border-color:var
     </div>
     <div class="pay"><div>
       <h3>Desbloqueá la carta completa</h3>
+      <p class="small" id="tst" hidden style="margin:0 0 8px;font-weight:800;color:var(--coral)">Modo prueba: se desbloquea sin cobrar</p>
       <p style="margin:0;max-width:44ch">Misión de vida, superpoder, qué le molesta de vos, cómo mimarla y un PDF lindo para guardar o imprimir.</p>
       <div class="price" id="pr">$ 2.500</div>
       <button class="btn" id="ub" type="button">Desbloquear</button>
@@ -195,6 +199,7 @@ label.chip:has(input:checked){background:var(--plum);color:#fff;border-color:var
 
 <script>
 {
+const PRUEBA = true;             // MODO PRUEBA: desbloquea sin cobrar. Poner en false antes de publicar.
 const PRECIO_WEB = 2500;          // debe coincidir con PRECIO del Worker
 const API = '/api';               // mismo dominio que el Worker
 const NATIVE = typeof window.Android !== 'undefined';
@@ -242,8 +247,27 @@ $('os').addEventListener('click',e=>{const b=e.target.closest('button');if(b)set
 const PAW='<svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="12" cy="16" rx="5" ry="4"/><ellipse cx="6.5" cy="10.5" rx="1.8" ry="2.2"/><ellipse cx="10" cy="7.5" rx="1.8" ry="2.3"/><ellipse cx="14" cy="7.5" rx="1.8" ry="2.3"/><ellipse cx="17.5" cy="10.5" rx="1.8" ry="2.2"/></svg>';
 function setPv(url){const v=$('pv');if(url){v.style.backgroundImage='url("'+url+'")';v.innerHTML='';$('phl').textContent='Cambiar foto'}else{v.style.backgroundImage='';v.innerHTML=PAW;$('phl').textContent='Elegir foto'}}
 setPv('');
-['dd','mm','yy'].forEach((id,i,a)=>{const el=$(id);el.addEventListener('input',()=>{el.value=el.value.replace(/\D/g,'');$('ferr').hidden=true;if(i<2&&el.value.length===2)$(a[i+1]).focus()})});
-function setDate(v){const[y,m,d]=(v||'').split('-');$('dd').value=d||'';$('mm').value=m||'';$('yy').value=y||''}
+const LIM={dd:[3,31],mm:[1,12]};
+['dd','mm','yy'].forEach((id,i,a)=>{const el=$(id);el.addEventListener('input',()=>{
+  let v=el.value.replace(/\D/g,'');
+  if(LIM[id]){const[first,max]=LIM[id];
+    if(v.length===1&&+v>first)v='0'+v;          // "4" en el día pasa a "04"; "3" en el mes pasa a "03"
+    if(v.length===2&&(+v>max||+v===0))v=v[0];   // nunca deja escribir 32 ni 13 ni 00
+  }else if(v.length>=1&&!/^[12]/.test(v))v=''; // el año empieza con 1 o 2
+  if(id==='yy'&&v.length===4&&+v>new Date().getFullYear())v=v.slice(0,3);
+  el.value=v;$('ferr').hidden=true;
+  if(i<2&&v.length===2)$(a[i+1]).focus();
+  liveSign();
+})});
+function liveSign(){
+  const d=+$('dd').value,m=+$('mm').value,y=$('yy').value;const box=$('lsg');
+  if(!d||!m){box.hidden=true;return}
+  const dt=new Date(2000,m-1,d);if(dt.getMonth()!==m-1){box.hidden=false;box.textContent='Ese mes no tiene '+d+' días.';box.classList.add('bad');return}
+  const s=signOf('2000-'+m+'-'+d);const n=$('nm').value.trim()||'tu mascota';
+  box.classList.remove('bad');box.hidden=false;box.textContent=s.g+'\uFE0E  '+n+' es '+s.n+(y.length===4?'':' (completá el año)');
+}
+$('nm').addEventListener('input',liveSign);
+function setDate(v){const[y,m,d]=(v||'').split('-');$('dd').value=d||'';$('mm').value=m||'';$('yy').value=y||'';liveSign()}
 function getDate(){
   const d=+$('dd').value,m=+$('mm').value,y=+$('yy').value,now=new Date();
   const bad=t=>{$('ferr').textContent=t;$('ferr').hidden=false;return null};
@@ -432,6 +456,7 @@ $('pdf').addEventListener('click',async()=>{
 /* ---------- Pago ---------- */
 const money=n=>'$ '+Number(n).toLocaleString('es-AR');
 if(NATIVE){try{const pr=Android.price&&Android.price();if(pr)$('pr').textContent=pr}catch(e){}}else $('pr').textContent=money(PRECIO_WEB);
+if(PRUEBA)$('tst').hidden=false;
 window.zpPrice=pr=>{if(pr)$('pr').textContent=pr};
 window.zpUnlocked=id=>{unlocked[id]=1;LS.set('zp_unlocked',unlocked);$('pm').textContent='';lockState()};
 window.zpPayMsg=t=>{$('pm').textContent=t;$('ub').disabled=false};
@@ -439,6 +464,7 @@ window.zpPayMsg=t=>{$('pm').textContent=t;$('ub').disabled=false};
 $('ub').addEventListener('click',async()=>{
   if(!cur){$('pm').textContent='Primero cargá a tu mascota.';return}
   const b=$('ub');b.disabled=true;$('pm').textContent='';
+  if(PRUEBA){window.zpUnlocked(cur.id);$('pm').textContent='';b.disabled=false;return}
   if(NATIVE){Android.buy(cur.id);return}
   try{
     const r=await fetch(API+'/checkout',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({petId:cur.id,name:cur.name})});
