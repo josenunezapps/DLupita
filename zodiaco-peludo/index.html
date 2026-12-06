@@ -18,7 +18,8 @@
 :root{color-scheme:light dark;--bg:light-dark(#ffe9dc,#1b1426);--ink:light-dark(#2a1b3d,#f6ecff);--soft:light-dark(#6b5a7d,#b9a8cc);--panel:light-dark(#fff8f3,#261c35);--line:light-dark(#f1cdb8,#3a2d4d);--plum:#2a1b3d;--coral:#ff5d73;--butter:#ffd166;--lilac:#b8a4ff}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+html,body{overflow-x:hidden;max-width:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif}
 h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;line-height:1.05;text-wrap:balance;margin:0}
 .band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
 .wrap{max-width:1240px;margin:0 auto}
@@ -58,8 +59,27 @@ form{background:var(--panel);border:1px solid var(--line);border-radius:24px;pad
 label.chip{position:relative;display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border-radius:999px;border:2px solid var(--line);cursor:pointer;font-weight:700}
 label.chip input{position:absolute;opacity:0;inset:0;cursor:pointer}
 label.chip:has(input:checked){background:var(--plum);color:#fff;border-color:var(--plum)}
-.photo{display:flex;align-items:center;gap:12px}
-.photo img{width:56px;height:56px;border-radius:50%;object-fit:cover;background:var(--line)}
+.opt{font-weight:600;color:var(--soft)}
+.date{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.4fr);gap:8px}
+.f .date input{width:100%;min-height:50px;border:2px solid var(--line);border-radius:14px;padding:8px 10px;background:var(--bg);color:var(--ink);text-align:center;font-weight:800;font-size:18px}
+.f .date input::placeholder{color:var(--soft);font-weight:600}
+.f .date input:focus{border-color:var(--coral);outline:none}
+.err{margin:6px 0 0;color:var(--coral);font-weight:800;font-size:14px}
+.signs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.signs button{min-height:60px;border:2px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);cursor:pointer;display:grid;place-items:center;gap:0;padding:4px 2px;line-height:1.1}
+.signs b{font-family:"Segoe UI Symbol","Noto Sans Symbols 2","Noto Sans Symbols",serif;font-size:22px;font-weight:400}
+.signs span{font-size:clamp(10.5px,3vw,12.5px);font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+.signs button[aria-pressed=true]{background:var(--plum);color:#fff;border-color:var(--plum)}
+.signs button:focus-visible{outline:3px solid var(--lilac);outline-offset:1px}
+.photo{display:flex;align-items:center;gap:14px}
+.av{flex:none;width:64px;height:64px;border-radius:50%;background:var(--line) center/cover no-repeat;display:grid;place-items:center;color:var(--plum)}
+.av svg{width:30px;height:30px}
+.btn.sm{min-height:44px;padding:8px 18px;font-size:15px}
+.btn.wide{width:100%;min-height:52px;font-size:17px}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
+.photo label:focus-within,.photo:focus-within label{outline:3px solid var(--lilac);outline-offset:2px}
+.link{background:none;border:0;color:var(--soft);font-weight:800;text-decoration:underline;cursor:pointer;min-height:44px;justify-self:center}
+.link.warn{color:var(--coral)}
 .row{display:flex;flex-wrap:wrap;gap:10px}
 .res{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,3vw,36px);align-items:start}
 .cardimg{width:100%;max-width:360px;aspect-ratio:9/16;border-radius:22px;box-shadow:0 18px 40px rgba(42,27,61,.3);display:block;background:var(--plum);animation:pop .5s ease}
@@ -72,6 +92,7 @@ label.chip:has(input:checked){background:var(--plum);color:#fff;border-color:var
 .meter i{display:block;height:100%;background:linear-gradient(90deg,var(--coral),var(--butter));border-radius:999px}
 @media(max-width:860px){.main{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.res{grid-template-columns:minmax(0,1fr)}.cardimg{margin:0 auto}}
+@media(max-width:380px){.signs{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 <main class="band" style="padding-top:12px"><div class="wrap main">
   <form id="f" class="f" autocomplete="off">
@@ -83,11 +104,18 @@ label.chip:has(input:checked){background:var(--plum);color:#fff;border-color:var
         <label class="chip"><input type="radio" name="dt" value="n" checked>Nacimiento</label>
         <label class="chip"><input type="radio" name="dt" value="a">Adopción</label>
       </div></div>
-    <div><label class="t" for="fd">Fecha</label><input id="fd" type="date" required></div>
-    <div><label class="t" for="os">Tu signo (para la compatibilidad)</label>
-      <select id="os"><option value="">Prefiero no decirlo</option></select></div>
-    <div class="photo"><img id="pv" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><div><label class="t" for="ph">Foto (opcional)</label><input id="ph" type="file" accept="image/*"></div></div>
-    <div class="row"><button class="btn" type="submit">Consultar a las estrellas</button><button class="btn alt" type="button" id="del" hidden>Borrar</button></div>
+    <div><span class="t" id="fdl">Fecha</span>
+      <div class="date" role="group" aria-labelledby="fdl">
+        <input id="dd" inputmode="numeric" maxlength="2" placeholder="Día" aria-label="Día" autocomplete="off">
+        <input id="mm" inputmode="numeric" maxlength="2" placeholder="Mes" aria-label="Mes" autocomplete="off">
+        <input id="yy" inputmode="numeric" maxlength="4" placeholder="Año" aria-label="Año" autocomplete="off">
+      </div>
+      <p class="err" id="ferr" hidden></p></div>
+    <div><span class="t">Tu signo <span class="opt">(opcional, para la compatibilidad)</span></span>
+      <div class="signs" id="os"></div></div>
+    <div class="photo"><span class="av" id="pv" aria-hidden="true"></span><div><span class="t">Foto <span class="opt">(opcional)</span></span><label class="btn alt sm" for="ph" id="phl">Elegir foto</label><input id="ph" type="file" accept="image/*" class="vh"></div></div>
+    <button class="btn wide" type="submit">Consultar a las estrellas</button>
+    <button class="link" type="button" id="del" hidden>Borrar esta mascota</button>
     <p class="small" style="margin:0" id="fnote">Se guarda en este dispositivo para que la consultes cada semana.</p>
   </form>
 
@@ -207,10 +235,27 @@ let photoImg=null;     // Image de la foto actual
 let cardUrl='';
 
 $('sps').innerHTML=SP.map(([v,l],i)=>`<label class="chip"><input type="radio" name="sp" value="${v}"${i?'':' checked'}>${l}</label>`).join('');
-$('os').innerHTML+=ORD.map(n=>`<option>${n}</option>`).join('');
+$('os').innerHTML=ORD.map(n=>{const s=S.find(x=>x.n===n);return`<button type="button" data-v="${n}" aria-pressed="false"><b>${s.g}\uFE0E</b><span>${n}</span></button>`}).join('');
+let ownSign='';
+function setSign(v){ownSign=v||'';for(const b of $('os').children)b.setAttribute('aria-pressed',b.dataset.v===ownSign?'true':'false')}
+$('os').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setSign(b.dataset.v===ownSign?'':b.dataset.v)});
+const PAW='<svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="12" cy="16" rx="5" ry="4"/><ellipse cx="6.5" cy="10.5" rx="1.8" ry="2.2"/><ellipse cx="10" cy="7.5" rx="1.8" ry="2.3"/><ellipse cx="14" cy="7.5" rx="1.8" ry="2.3"/><ellipse cx="17.5" cy="10.5" rx="1.8" ry="2.2"/></svg>';
+function setPv(url){const v=$('pv');if(url){v.style.backgroundImage='url("'+url+'")';v.innerHTML='';$('phl').textContent='Cambiar foto'}else{v.style.backgroundImage='';v.innerHTML=PAW;$('phl').textContent='Elegir foto'}}
+setPv('');
+['dd','mm','yy'].forEach((id,i,a)=>{const el=$(id);el.addEventListener('input',()=>{el.value=el.value.replace(/\D/g,'');$('ferr').hidden=true;if(i<2&&el.value.length===2)$(a[i+1]).focus()})});
+function setDate(v){const[y,m,d]=(v||'').split('-');$('dd').value=d||'';$('mm').value=m||'';$('yy').value=y||''}
+function getDate(){
+  const d=+$('dd').value,m=+$('mm').value,y=+$('yy').value,now=new Date();
+  const bad=t=>{$('ferr').textContent=t;$('ferr').hidden=false;return null};
+  if(!d||!m||!y)return bad('Completá día, mes y año.');
+  if(m<1||m>12)return bad('El mes va del 1 al 12.');
+  if(y<1980||y>now.getFullYear())return bad('Revisá el año.');
+  const dt=new Date(y,m-1,d);if(dt.getDate()!==d||dt.getMonth()!==m-1)return bad('Esa fecha no existe.');
+  if(dt>now)return bad('La fecha no puede ser futura.');
+  return y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+}
 
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
-$('fd').max=today();
 function signOf(v){const[,m,d]=v.split('-').map(Number);const md=m*100+d;if(md>=1222||md<120)return S[0];let r=S[0];for(const s of S.slice(1))if(md>=s.s)r=s;return r}
 function compat(a,b){
   if(a.el===b.el)return[92,'Son del mismo elemento: se entienden sin hablar.'];
@@ -229,29 +274,30 @@ $('pets').addEventListener('click',e=>{
   if(b.id==='addp'){newPet();return}
   const p=pets.find(x=>x.id===b.dataset.id);if(p)loadPet(p,true);
 });
-function newPet(){cur=null;photoImg=null;$('f').reset();$('pv').src='data:image/gif;base64,R0lGODlhAQABAAAAACw=';$('del').hidden=true;$('nm').focus();renderPets()}
+function newPet(){cur=null;photoImg=null;$('f').reset();setSign('');setPv('');$('ferr').hidden=true;$('del').hidden=true;$('nm').focus();renderPets()}
 function loadPet(p,scroll){
-  cur=p;$('nm').value=p.name;$('fd').value=p.fd;$('os').value=p.os||'';
+  cur=p;$('nm').value=p.name;setDate(p.fd);setSign(p.os);$('ferr').hidden=true;
   document.querySelector(`[name=sp][value="${p.sp}"]`).checked=true;
   document.querySelector(`[name=dt][value="${p.dt}"]`).checked=true;
   $('del').hidden=false;
-  if(p.photo){const im=new Image();im.onload=()=>{photoImg=im;show()};im.src=p.photo;$('pv').src=p.photo}else{photoImg=null;$('pv').src='data:image/gif;base64,R0lGODlhAQABAAAAACw=';show()}
+  if(p.photo){const im=new Image();im.onload=()=>{photoImg=im;show()};im.src=p.photo;setPv(p.photo)}else{photoImg=null;setPv('');show()}
   renderPets();if(scroll)$('card').scrollIntoView({behavior:'smooth',block:'center'});
 }
-$('del').addEventListener('click',()=>{if(!cur)return;pets=pets.filter(p=>p.id!==cur.id);LS.set('zp_pets',pets);if(pets.length)loadPet(pets[0]);else{newPet();sample()}});
+let delArm=0;
+$('del').addEventListener('click',()=>{if(!cur)return;const b=$('del');if(Date.now()-delArm>4000){delArm=Date.now();b.textContent='¿Seguro? Tocá de nuevo para borrar a '+cur.name;b.classList.add('warn');setTimeout(()=>{b.textContent='Borrar esta mascota';b.classList.remove('warn')},4000);return}delArm=0;b.textContent='Borrar esta mascota';b.classList.remove('warn');pets=pets.filter(p=>p.id!==cur.id);LS.set('zp_pets',pets);if(pets.length)loadPet(pets[0]);else{newPet();sample()}});
 
 function resizePhoto(file){return new Promise((ok,ko)=>{const r=new FileReader();r.onerror=ko;r.onload=()=>{const im=new Image();im.onerror=ko;im.onload=()=>{const m=480,s=Math.min(1,m/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.85))};im.src=r.result};r.readAsDataURL(file)})}
-$('ph').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const url=await resizePhoto(f);$('pv').src=url;const im=new Image();im.onload=()=>{photoImg=im};im.src=url}catch(err){$('fnote').textContent='No se pudo leer esa foto. Probá con otra.'}});
+$('ph').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const url=await resizePhoto(f);setPv(url);const im=new Image();im.onload=()=>{photoImg=im};im.src=url}catch(err){$('fnote').textContent='No se pudo leer esa foto. Probá con otra.'}});
 
 $('f').addEventListener('submit',e=>{
   e.preventDefault();
-  const name=$('nm').value.trim();const fd=$('fd').value;if(!name||!fd)return;
+  const name=$('nm').value.trim();if(!name){$('nm').focus();return}const fd=getDate();if(!fd)return;
   const isNew=!cur;
   const p=cur||{id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)};
-  Object.assign(p,{name,fd,sp:document.querySelector('[name=sp]:checked').value,dt:document.querySelector('[name=dt]:checked').value,os:$('os').value,photo:photoImg?photoImg.src:p.photo||''});
+  Object.assign(p,{name,fd,sp:document.querySelector('[name=sp]:checked').value,dt:document.querySelector('[name=dt]:checked').value,os:ownSign,photo:photoImg?photoImg.src:p.photo||''});
   if(isNew)pets.push(p);
   if(!LS.set('zp_pets',pets)){p.photo='';LS.set('zp_pets',pets)}
-  cur=p;$('del').hidden=false;renderPets();show();
+  cur=p;$('del').hidden=false;$('fnote').textContent='Se guarda en este dispositivo para que la consultes cada semana.';renderPets();show();
   if(NATIVE&&Android.reminder)Android.reminder(p.name);
   $('card').scrollIntoView({behavior:'smooth',block:'center'});
 });
@@ -420,7 +466,7 @@ async function checkReturn(){
 
 /* ---------- Inicio ---------- */
 function sample(){
-  $('nm').value='Morena';$('fd').value='2021-04-28';$('os').value='Géminis';
+  $('nm').value='Morena';setDate('2021-04-28');setSign('');
   cur={id:'ejemplo',name:'Morena',fd:'2021-04-28',sp:'perro',dt:'n',os:'Géminis',photo:''};show();cur=null;
   $('fnote').textContent='Morena es un ejemplo. Cargá a tu mascota y se guarda en este dispositivo.';
 }
