@@ -14,6 +14,12 @@
 //            POST /api/admin/password     {current,next}
 //            GET  /api/admin/orders       {pending:[...], done:[...]}
 //            PUT  /api/admin/order/:id    {status: pendiente|confirmado|entregado|cancelado, delivery?}
+// Club:      GET  /api/club/card/:token     tarjeta del cliente (pública, con su link)
+//            GET  /api/admin/club           clientes y movimientos
+//            POST /api/admin/club           {action: add|stamp|redeem|undo|delete, cid?, name?, phone?}
+// El pedido acepta además {clubToken, useReward, ref} y responde {club:{...}}.
+
+import { prepareOrder, afterOrder, onOrderStatus, publicCard, adminClub, adminAction, cleanClub, ClubError } from './club.js';
 
 const SESSION_DAYS = 30;
 const MAX_ATTEMPTS = 8;           // intentos fallidos por IP cada 15 minutos
@@ -145,11 +151,23 @@ async function api(req, env, url) {
     });
     const st = JSON.parse((await env.DB.prepare('SELECT data FROM settings WHERE id = 1').first())?.data || '{}');
     const delivery = mode === 'Delivery' && Number.isSafeInteger(st.deliveryFee) ? st.deliveryFee : null;   // null = a confirmar
+    // club de clientes: identifica al cliente por teléfono y, si lo pide con su tarjeta, agrega el premio sin cargo
+    const prep = await prepareOrder(env.DB, st, { phone, name, token: str(o.clubToken, 20), useReward: !!o.useReward, ref: str(o.ref, 20) });
+    if (prep?.reward) {
+      const ri = prep.club.rewardItem, p = ri && products.find(p => p.id === ri.id), v = p && (p.variants.find(v => v.name === ri.variant) || p.variants[0]);
+      items.push(p && v ? { id: p.id, name: p.name, variant: v.name, price: 0, qty: 1, reward: true } : { id: 'club-premio', name: 'Premio del club', variant: prep.club.reward, price: 0, qty: 1, reward: true });
+    }
     const total = items.reduce((a, x) => a + x.price * x.qty, 0) + (delivery || 0);
-    const res = await env.DB.prepare('INSERT INTO orders (created, name, phone, mode, address, notes, items, total, delivery) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
-      .bind(now(), name, phone, mode, mode === 'Delivery' ? address : '', notes, JSON.stringify(items), total, mode === 'Delivery' ? delivery : 0).first();
+    const res = await env.DB.prepare('INSERT INTO orders (created, name, phone, mode, address, notes, items, total, delivery, club_cid, reward) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
+      .bind(now(), name, phone, mode, mode === 'Delivery' ? address : '', notes, JSON.stringify(items), total, mode === 'Delivery' ? delivery : 0, prep?.customer.id || null, prep?.reward ? 1 : 0).first();
+    const club = await afterOrder(env.DB, prep, res.id);
     await env.DB.batch([env.DB.prepare('INSERT INTO attempts (ip, at) VALUES (?, ?)').bind(ip, now()), env.DB.prepare('DELETE FROM attempts WHERE at < ?').bind(since), env.DB.prepare('DELETE FROM orders WHERE created < ?').bind(now() - ORDER_DAYS * 86400000)]);
-    return json(req, { id: res.id, total, delivery: mode === 'Delivery' ? delivery : 0, whatsapp: st.whatsappOrders !== false });
+    return json(req, { id: res.id, total, delivery: mode === 'Delivery' ? delivery : 0, whatsapp: st.whatsappOrders !== false, club });
+  }
+
+  if (m === 'GET' && path.startsWith('club/card/')) {
+    const st = JSON.parse((await env.DB.prepare('SELECT data FROM settings WHERE id = 1').first())?.data || '{}');
+    return json(req, { card: await publicCard(env.DB, st, path.slice('club/card/'.length)) });
   }
 
   if (m === 'POST' && path === 'login') {
@@ -211,7 +229,8 @@ async function api(req, env, url) {
       whatsappOrders: s.whatsappOrders !== false,
       mpAlias: str(s.mpAlias, 60).replace(/\s+/g, ''),
       deliveryFee: s.deliveryFee === null || s.deliveryFee === '' || s.deliveryFee === undefined ? null : (Number.isSafeInteger(Math.round(Number(s.deliveryFee))) && Number(s.deliveryFee) >= 0 && Number(s.deliveryFee) <= 1000000 ? Math.round(Number(s.deliveryFee)) : fail(400, 'Revisá el costo de envío.')),
-      categories: [...new Set((Array.isArray(s.categories) ? s.categories : []).map(c => str(c, 40)).filter(Boolean))].slice(0, 15) };
+      categories: [...new Set((Array.isArray(s.categories) ? s.categories : []).map(c => str(c, 40)).filter(Boolean))].slice(0, 15),
+      club: s.club && typeof s.club === 'object' ? cleanClub(s.club, cur.club) : cur.club };
     await env.DB.prepare('INSERT INTO settings (id, data) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data').bind(JSON.stringify(next)).run();
     return json(req, await catalog(env, true));
   }
@@ -223,14 +242,19 @@ async function api(req, env, url) {
       env.DB.prepare("SELECT * FROM orders WHERE status IN ('pendiente', 'confirmado') ORDER BY created").all(),
       env.DB.prepare("SELECT * FROM orders WHERE status IN ('entregado', 'cancelado') ORDER BY done_at DESC LIMIT 60").all(),
     ]);
-    return json(req, { pending: pending.results.map(row), done: done.results.map(row) });
+    // datos del club de cada cliente (sellos y link de su tarjeta) para el panel y el mensaje de confirmación
+    const all = [...pending.results, ...done.results], ids = [...new Set(all.map(o => o.club_cid).filter(Boolean))];
+    const cs = ids.length ? (await env.DB.prepare(`SELECT id, token, stamps FROM club_customers WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results : [];
+    const map = Object.fromEntries(cs.map(c => [c.id, c]));
+    const row2 = r => ({ ...row(r), club: map[r.club_cid] ? { token: map[r.club_cid].token, stamps: map[r.club_cid].stamps } : null });
+    return json(req, { pending: pending.results.map(row2), done: done.results.map(row2) });
   }
 
   if (m === 'PUT' && path.startsWith('admin/order/')) {
     const id = Number(path.slice('admin/order/'.length));
     const { status, delivery } = await body(req);
     if (!Number.isSafeInteger(id) || !['pendiente', 'confirmado', 'entregado', 'cancelado'].includes(status)) fail(400, 'Datos inválidos.');
-    const o = await env.DB.prepare('SELECT items, mode, delivery FROM orders WHERE id = ?').bind(id).first();
+    const o = await env.DB.prepare('SELECT id, items, mode, delivery, club_cid, reward FROM orders WHERE id = ?').bind(id).first();
     if (!o) fail(404, 'Pedido no encontrado.');
     if (status === 'confirmado') {
       let d = o.mode === 'Delivery' ? o.delivery : 0;
@@ -242,7 +266,15 @@ async function api(req, env, url) {
     } else {
       await env.DB.prepare('UPDATE orders SET status = ?, done_at = ? WHERE id = ?').bind(status, status === 'pendiente' ? null : now(), id).run();
     }
+    const st = JSON.parse((await env.DB.prepare('SELECT data FROM settings WHERE id = 1').first())?.data || '{}');
+    await onOrderStatus(env.DB, st, o, status);
     return json(req, { ok: true });
+  }
+
+  if (path === 'admin/club') {
+    const st = JSON.parse((await env.DB.prepare('SELECT data FROM settings WHERE id = 1').first())?.data || '{}');
+    if (m === 'GET') return json(req, await adminClub(env.DB, st));
+    if (m === 'POST') return json(req, { customer: await adminAction(env.DB, st, await body(req)) });
   }
 
   if (m === 'POST' && path === 'admin/password') {
@@ -268,7 +300,7 @@ export default {
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
       try { return await api(req, env, url); }
       catch (e) {
-        if (e instanceof HttpError) return json(req, { error: e.message }, e.status);
+        if (e instanceof HttpError || e instanceof ClubError) return json(req, { error: e.message }, e.status);
         console.error(e);
         return json(req, { error: 'Error del servidor. Probá de nuevo.' }, 500);
       }
