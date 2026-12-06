@@ -67,7 +67,7 @@
     const c = card, left = Math.max(0, c.goal - c.stamps), invite = STORE + '?ref=' + c.token;
     modal(`<div class="club-card"><div class="ck">CLUB BRASERO</div><h3>Hola, ${e(c.name.split(' ')[0])} 👋</h3><div class="club-stamps">${stampsHtml(c)}</div>
       <div class="club-prog">${c.ready ? `🎁 <b>¡Completaste la tarjeta!</b><br>Tu premio: ${e(c.reward)}. Marcalo en tu próximo pedido.` : `<b>${c.stamps}</b> de ${c.goal} sellos · te ${left === 1 ? 'falta' : 'faltan'} ${left} para: ${e(c.reward)}`}</div></div>
-      <p class="muted">Sumás 1 sello por cada pedido entregado${c.minOrder ? ` desde ${money(c.minOrder)}` : ''}. Pedidos hechos: ${c.visits} · premios: ${c.redeemed}</p>
+      <p class="muted">Sumás 1 sello por cada pedido cobrado${c.minOrder ? ` desde ${money(c.minOrder)}` : ''}. Pedidos hechos: ${c.visits} · premios: ${c.redeemed}</p>
       ${c.refBonus ? `<div class="club-box">🤝 <b>Invitá a un amigo:</b> cuando reciba su primer pedido, ganan <b>+${c.refBonus}</b> ${c.refBonus === 1 ? 'sello' : 'sellos'} los dos.<div class="club-row"><button class="red" onclick="clubInvite()">Invitar</button></div></div>` : ''}
       ${c.review ? `<a class="dark full btnlink" href="${e(c.review)}" target="_blank" rel="noopener">⭐ Dejanos tu reseña en Google</a>` : ''}
       <button class="red full" onclick="closeModal();location.hash='#menu'">${c.ready ? 'Pedir y usar mi premio' : 'Hacer un pedido'}</button>`);
@@ -87,7 +87,7 @@
     const box = document.createElement('div'); box.className = 'club-box'; box.id = 'clubCk';
     const c = cfg();
     if (card?.ready) box.innerHTML = `<label><input type="checkbox" id="clubUse" onchange="clubToggle(this.checked)"> <span>🎁 Usar mi premio del club<br><small class="muted">${e(card.reward)} · sin cargo en este pedido</small></span></label>`;
-    else box.innerHTML = `⭐ <b>Club Brasero:</b> con este pedido ${card ? `sumás 1 sello (vas ${card.stamps}/${card.goal})` : `empezás tu tarjeta de sellos`}${c.minOrder ? ` si supera ${money(c.minOrder)}` : ''}. Con ${c.goal} te llevás: ${e(c.reward)}.`;
+    else box.innerHTML = `⭐ <b>Club Brasero:</b> al cobrar este pedido ${card ? `sumás 1 sello (vas ${card.stamps}/${card.goal})` : `empezás tu tarjeta de sellos`}${c.minOrder ? ` si supera ${money(c.minOrder)}` : ''}. Con ${c.goal} te llevás: ${e(c.reward)}.`;
     const tot = $('#ckTotals'); tot?.parentNode.insertBefore(box, tot);
   };
   window.clubToggle = v => { useReward = v; };
@@ -102,7 +102,7 @@
     const panel = document.querySelector('#overlay .panel'); if (!panel) return;
     const box = document.createElement('div'); box.className = 'club-box';
     box.innerHTML = c.rewardUsed ? `🎁 <b>¡Usaste tu premio del club!</b> Va sin cargo en este pedido.`
-      : `⭐ <b>Club Brasero:</b> cuando el local entregue tu pedido se suma tu sello${c.minOrder ? ` (pedidos desde ${money(c.minOrder)})` : ''}.${card ? ` Vas ${card.stamps}/${card.goal}.` : ''}`;
+      : `⭐ <b>Club Brasero:</b> cuando el local cobre tu pedido se suma tu sello${c.minOrder ? ` (pedidos desde ${money(c.minOrder)})` : ''}.${card ? ` Vas ${card.stamps}/${card.goal}.` : ''}`;
     if (card) { const b = document.createElement('button'); b.className = 'dark full'; b.textContent = 'Ver mi tarjeta del club'; b.onclick = openCard; box.appendChild(b); }
     const h = panel.querySelector('p.muted'); h ? h.after(box) : panel.appendChild(box);
   };
@@ -119,7 +119,7 @@
     const gift = o.reward || o.items.some(i => i.reward);
     if (gift) return `\n\n🎁 Va tu premio del club sin cargo. ¡Gracias por elegirnos siempre!`;
     const next = Math.min(o.club.stamps + 1, c.goal);
-    return `\n\n⭐ Con este pedido sumás un sello en el Club Brasero: vas a quedar en ${next}/${c.goal}.${next >= c.goal ? ` ¡Y completás la tarjeta: ${c.reward}!` : ''}\nTu tarjeta: ${link}`;
+    return `\n\n⭐ Cuando se cobre este pedido sumás un sello en el Club Brasero: vas a quedar en ${next}/${c.goal}.${next >= c.goal ? ` ¡Y completás la tarjeta: ${c.reward}!` : ''}\nTu tarjeta: ${link}`;
   };
 
   const DAY = 864e5, waNum = p => { p = String(p || '').replace(/\D/g, '').replace(/^0/, ''); return p.startsWith('54') ? p : p.length === 10 ? '549' + p : p; };
@@ -144,7 +144,7 @@
     const ri = c.rewardItem ? `${c.rewardItem.id}|${c.rewardItem.variant}` : '';
     box.innerHTML = `
     <div class="fa-box"><div class="fa-row"><h3>⭐ Club de clientes</h3><span class="fa-club-tag">${c.enabled ? 'Activo' : 'Apagado'}</span></div>
-      <p class="fa-hint">Cada pedido entregado suma un sello en la tarjeta del cliente. Con ${c.goal} sellos gana: <b>${e(c.reward)}</b>, que usa directo desde el carrito. El link de su tarjeta va en el mensaje de confirmación.</p>
+      <p class="fa-hint">Cada pedido cobrado suma un sello (el local toca «💵 Cobrado» en el pedido) en la tarjeta del cliente. Con ${c.goal} sellos gana: <b>${e(c.reward)}</b>, que usa directo desde el carrito. El link de su tarjeta va en el mensaje de confirmación.</p>
       <div class="fa-ckpis"><div><b>${cs.length}</b><span>clientes en el club</span></div><div><b>${cs.length ? Math.round(back / cs.length * 100) : 0}%</b><span>volvieron a pedir</span></div><div><b>${monthStamps}</b><span>sellos este mes</span></div><div><b>${monthGifts}</b><span>premios este mes</span></div></div></div>
     <div class="fa-box"><div class="fa-seg">${[['todos', 'Todos'], ['premio', '🎁 Con premio'], ['recuperar', '💤 Para recuperar']].map(([k, t]) => `<button class="${cview === k ? 'sel' : ''}" data-cview="${k}">${t}</button>`).join('')}</div>
       <input class="fa-search" id="clubQ" placeholder="Buscar por nombre o teléfono" value="${e(cfilter)}">

@@ -5,3 +5,4 @@ CREATE UNIQUE INDEX IF NOT EXISTS club_events_ref ON club_events (type, ref);
 CREATE INDEX IF NOT EXISTS club_events_cid ON club_events (cid, ts);
 ALTER TABLE orders ADD COLUMN club_cid TEXT;
 ALTER TABLE orders ADD COLUMN reward INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN paid_at INTEGER;

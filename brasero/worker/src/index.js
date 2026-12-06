@@ -13,7 +13,7 @@
 //            PUT  /api/admin/settings     {settings}
 //            POST /api/admin/password     {current,next}
 //            GET  /api/admin/orders       {pending:[...], done:[...]}
-//            PUT  /api/admin/order/:id    {status: pendiente|confirmado|entregado|cancelado, delivery?}
+//            PUT  /api/admin/order/:id    {status: pendiente|confirmado|entregado|cancelado, delivery?} o {paid: true|false} (cobrado: suma el sello)
 // Club:      GET  /api/club/card/:token     tarjeta del cliente (pública, con su link)
 //            GET  /api/admin/club           clientes y movimientos
 //            POST /api/admin/club           {action: add|stamp|redeem|undo|delete, cid?, name?, phone?}
@@ -252,10 +252,18 @@ async function api(req, env, url) {
 
   if (m === 'PUT' && path.startsWith('admin/order/')) {
     const id = Number(path.slice('admin/order/'.length));
-    const { status, delivery } = await body(req);
-    if (!Number.isSafeInteger(id) || !['pendiente', 'confirmado', 'entregado', 'cancelado'].includes(status)) fail(400, 'Datos inválidos.');
-    const o = await env.DB.prepare('SELECT id, items, mode, delivery, club_cid, reward FROM orders WHERE id = ?').bind(id).first();
+    const { status, delivery, paid } = await body(req);
+    if (!Number.isSafeInteger(id) || (status === undefined ? typeof paid !== 'boolean' : !['pendiente', 'confirmado', 'entregado', 'cancelado'].includes(status))) fail(400, 'Datos inválidos.');
+    const o = await env.DB.prepare('SELECT id, status, items, mode, delivery, club_cid, reward, paid_at FROM orders WHERE id = ?').bind(id).first();
     if (!o) fail(404, 'Pedido no encontrado.');
+    if (status === undefined) {
+      // marcar o deshacer el cobro: es lo que suma (o quita) el sello del club
+      const at = paid ? (o.paid_at || now()) : null;
+      await env.DB.prepare('UPDATE orders SET paid_at = ? WHERE id = ?').bind(at, id).run();
+      const st0 = JSON.parse((await env.DB.prepare('SELECT data FROM settings WHERE id = 1').first())?.data || '{}');
+      await onOrderStatus(env.DB, st0, { ...o, paid_at: at }, o.status);
+      return json(req, { ok: true });
+    }
     if (status === 'confirmado') {
       let d = o.mode === 'Delivery' ? o.delivery : 0;
       if (o.mode === 'Delivery' && delivery !== undefined && delivery !== null && delivery !== '') {

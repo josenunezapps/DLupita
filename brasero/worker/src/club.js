@@ -1,10 +1,10 @@
-// Club de clientes (Zenix Club) integrado en la app: tarjeta de sellos que se llena sola con cada pedido entregado.
-// Módulo reutilizable: lo usa Brasero Burgers (sello al entregar el pedido) y sirve igual para una app de turnos (sello al marcar
+// Club de clientes (Zenix Club) integrado en la app: tarjeta de sellos que se llena sola con cada pedido cobrado.
+// Módulo reutilizable: lo usa Brasero Burgers (sello al cobrar el pedido) y sirve igual para una app de turnos (sello al marcar
 // el turno como atendido). Solo necesita la base D1 (tablas en club.sql) y un objeto de ajustes `settings.club`.
 //
 // Reglas:
 // - Al cliente lo identifica su teléfono. Se crea solo con su primer pedido.
-// - 1 sello por pedido entregado (si supera el monto mínimo). Un pedido suma una sola vez; si se cancela, se descuenta.
+// - 1 sello por pedido cobrado (si supera el monto mínimo). Un pedido suma una sola vez; si se cancela, se descuenta.
 // - Con `goal` sellos gana el premio. Lo usa desde el carrito con su link de tarjeta (token): se descuenta al hacer el
 //   pedido y se devuelve si el pedido se cancela.
 // - Referidos: si llega con el link de un cliente, en su primera entrega ganan `refBonus` sellos los dos.
@@ -85,21 +85,23 @@ export async function afterOrder(db, prep, orderId) {
   return { token: prep.showToken ? c.token : null, stamps: prep.showToken ? c.stamps : null, goal: club.goal, reward: club.reward, rewardUsed: prep.reward, minOrder: club.minOrder, isNew: prep.created };
 }
 
-/** Cambio de estado de un pedido: suma el sello al entregarlo, lo quita si se deshace, devuelve el premio si se cancela. */
+/** Cambio de estado de un pedido: suma el sello al cobrarlo, lo quita si se deshace el cobro o se cancela, devuelve el premio si se cancela. */
 export async function onOrderStatus(db, settings, order, status) {
   if (!order.club_cid) return;
   const club = clubOf(settings), ref = 'order:' + order.id, cid = order.club_cid;
   const has = async type => db.prepare('SELECT * FROM club_events WHERE type = ? AND ref = ?').bind(type, ref).first();
   const stmts = [];
   const stamp = await has('stamp');
-  if (status === 'entregado' && !stamp) {
+  // el sello se suma al cobrar (el local marca "Cobrado"), no al entregar: la app no procesa pagos
+  const counts = !!order.paid_at && status !== 'cancelado';
+  if (counts && !stamp) {
     const items = JSON.parse(order.items || '[]');
     const subtotal = items.reduce((a, x) => a + (x.reward ? 0 : x.price * x.qty), 0);
     if (subtotal >= club.minOrder) {
       const c = await db.prepare('SELECT * FROM club_customers WHERE id = ?').bind(cid).first();
       if (c) {
         stmts.push(db.prepare('UPDATE club_customers SET stamps = stamps + 1, total = total + 1, visits = visits + 1, last = ? WHERE id = ?').bind(Date.now(), cid), ev(db, cid, 'stamp', 1, ref));
-        // referido: en su primera entrega ganan los dos
+        // referido: en su primer pedido cobrado ganan los dos
         if (c.referred_by && !c.ref_paid && club.refBonus > 0) {
           stmts.push(db.prepare('UPDATE club_customers SET ref_paid = 1, stamps = stamps + ?, total = total + ? WHERE id = ?').bind(club.refBonus, club.refBonus, cid), ev(db, cid, 'ref', club.refBonus, 'ref:' + order.id),
             db.prepare('UPDATE club_customers SET stamps = stamps + ?, total = total + ? WHERE id = ?').bind(club.refBonus, club.refBonus, c.referred_by), ev(db, c.referred_by, 'ref', club.refBonus, 'refby:' + order.id));
@@ -107,7 +109,7 @@ export async function onOrderStatus(db, settings, order, status) {
       }
     }
   }
-  if (status !== 'entregado' && stamp) {
+  if (!counts && stamp) {
     stmts.push(db.prepare('UPDATE club_customers SET stamps = stamps - ?, total = total - ?, visits = visits - 1 WHERE id = ?').bind(stamp.n, stamp.n, cid), db.prepare('DELETE FROM club_events WHERE id = ?').bind(stamp.id));
     for (const type of ['ref:', 'refby:']) {
       const r = await db.prepare("SELECT * FROM club_events WHERE type = 'ref' AND ref = ?").bind(type + order.id).first();

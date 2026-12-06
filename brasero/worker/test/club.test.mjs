@@ -26,22 +26,27 @@ tok = (await call('POST', 'login', { password: 'clave1234' })).token; assert.ok(
 
 const order = (extra = {}, items = [{ id: 'cheese', variant: 'Simple', qty: 1 }]) => call('POST', 'order', { name: 'Ana', phone: '2901 15 471000', mode: 'Retiro', items, ...extra }, false);
 const setStatus = (id, status) => call('PUT', 'admin/order/' + id, { status });
+const pay = (id, paid = true) => call('PUT', 'admin/order/' + id, { paid });
 
 let r = await order(); assert.equal(r.status, 200); assert.ok(r.club.token, 'cliente nuevo recibe su link'); const anaTok = r.club.token; assert.equal(r.club.stamps, 0);
 const o1 = r.id;
 r = await order({}, [{ id: 'cheese', variant: 'Simple', qty: 1 }]); assert.equal(r.club.token, null, 'sin su link no se muestra el token de un cliente existente'); assert.equal(r.club.stamps, null);
 const o2 = r.id;
-await setStatus(o1, 'entregado'); await setStatus(o1, 'entregado');
+await setStatus(o1, 'entregado'); r = await call('GET', 'club/card/' + anaTok, null, false); assert.equal(r.card.stamps, 0, 'entregar sin cobrar no suma sello');
+await pay(o1); await pay(o1);
 r = await call('GET', 'club/card/' + anaTok, null, false); assert.equal(r.card.stamps, 1, 'un pedido suma una sola vez');
-await setStatus(o1, 'pendiente'); r = await call('GET', 'club/card/' + anaTok, null, false); assert.equal(r.card.stamps, 0, 'deshacer entrega quita el sello');
-await setStatus(o1, 'entregado'); await setStatus(o2, 'entregado');
+await pay(o1, false); r = await call('GET', 'club/card/' + anaTok, null, false); assert.equal(r.card.stamps, 0, 'deshacer el cobro quita el sello');
+await pay(o1); await setStatus(o1, 'cancelado'); r = await call('GET', 'club/card/' + anaTok, null, false); assert.equal(r.card.stamps, 0, 'cancelar un pedido cobrado quita el sello');
+await setStatus(o1, 'pendiente'); r = await call('GET', 'club/card/' + anaTok, null, false); assert.equal(r.card.stamps, 1, 'si vuelve y sigue cobrado, vuelve el sello');
+r = await call('PUT', 'admin/order/' + o1, { paid: 'si' }); assert.equal(r.status, 400);
+await pay(o2);
 // monto mínimo: una gaseosa no suma (pedido de 0 no existe, probamos con minOrder 8000 y pedido 9000 → suma)
 r = await call('GET', 'club/card/' + anaTok, null, false); assert.equal(r.card.stamps, 2); assert.equal(r.card.review, 'https://g.page/r/x');
 
 // referido: Beto llega con el link de Ana
 r = await call('POST', 'order', { name: 'Beto', phone: '2901555111', mode: 'Retiro', ref: anaTok, items: [{ id: 'cheese', variant: 'Doble', qty: 1 }] }, false);
 const betoTok = r.club.token, o3 = r.id;
-await setStatus(o3, 'entregado');
+await pay(o3);
 r = await call('GET', 'club/card/' + anaTok, null, false); assert.equal(r.card.stamps, 3, 'Ana gana por recomendar'); assert.equal(r.card.ready, true);
 r = await call('GET', 'club/card/' + betoTok, null, false); assert.equal(r.card.stamps, 2, 'Beto: sello + bonus');
 
