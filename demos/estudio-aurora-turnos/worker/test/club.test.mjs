@@ -24,9 +24,9 @@ for (let d = new Date(Date.now() + 2 * 864e5); days.length < 30; d = new Date(+d
 let n = 0;
 const book = (extra = {}) => call('POST', 'bookings', { id: 'SG-T' + String(++n).padStart(4, '0'), name: 'Ana Pérez', phone: '011 15 5555-1234', serviceId: 'cortedama', barberId: 'sebastian', date: days[n], time: '10:00', _t: Date.now() - 6000, ...extra });
 // el panel guarda el turno completo con el estado nuevo, como hace la pantalla
-const setStatus = async (id, status) => {
+const setStatus = async (id, status, extra = {}) => {
   const st = await call('GET', 'admin/state'); const b = st.bookings.find(x => x.id === id);
-  return call('PUT', 'admin/bookings', [{ ...b, status }]);
+  return call('PUT', 'admin/bookings', [{ ...b, status, ...extra }]);
 };
 const card = async t => (await call('GET', 'club/card/' + t)).card;
 // simula que pasó el tiempo: el turno atendido queda en el pasado (libera el límite de 3 turnos futuros por teléfono)
@@ -110,5 +110,26 @@ r = await call('GET', 'club/card/' + anaTok); assert.equal(r.status, 404, 'club 
 // ajustes de servicios (pantalla de siempre) no pisan los del club
 await call('PUT', 'admin/settings', { services: [{ id: 'cortedama', price: 32000 }] });
 r = await call('GET', 'admin/state'); assert.equal(r.club.enabled, false); assert.equal(r.club.goal, 20);
+
+// 9) cobro en el salón: monto real, forma de pago, "No vino"
+await call('PUT', 'admin/club-settings', { enabled: true, goal: 3, minOrder: 20000 });
+r = await book({ name: 'Eli', phone: '11 7777 1111', serviceId: 'cortedama' }); const eliTok = r.club.token, e1 = r.booking.id;
+await setStatus(e1, 'attended', { paidAmount: 15000, payMethod: 'transferencia' });
+r = await call('GET', 'admin/state'); let eb = r.bookings.find(x => x.id === e1);
+assert.equal(eb.paidAmount, 15000); assert.equal(eb.payMethod, 'transferencia'); assert.ok(eb.paidAt);
+assert.equal((await card(eliTok)).stamps, 0, 'cobró menos del mínimo: no suma aunque el servicio salga más');
+await setStatus(e1, 'confirmed'); r = await call('GET', 'admin/state'); eb = r.bookings.find(x => x.id === e1);
+assert.equal(eb.paidAmount, undefined, 'deshacer el cobro borra monto y forma de pago');
+await setStatus(e1, 'attended', { paidAmount: 30000, payMethod: 'mercadopago' }); assert.equal((await card(eliTok)).stamps, 1, 'cobrado sobre el mínimo: suma');
+r = await call('GET', 'admin/state'); assert.equal(r.bookings.find(x => x.id === e1).payMethod, 'mercadopago');
+await setStatus(e1, 'attended', { paidAmount: 30000, payMethod: 'cualquiera' }); r = await call('GET', 'admin/state'); assert.equal(r.bookings.find(x => x.id === e1).payMethod, 'efectivo', 'forma de pago inválida → efectivo');
+await toPast(e1);
+await call('POST', 'admin/club', { action: 'stamp', cid: (await call('GET', 'admin/club')).customers.find(x => x.name === 'Eli').id });
+await call('POST', 'admin/club', { action: 'stamp', cid: (await call('GET', 'admin/club')).customers.find(x => x.name === 'Eli').id });
+r = await book({ name: 'Eli', phone: '11 7777 1111', useReward: true, clubToken: eliTok }); assert.equal(r.status, 200, r.error); const e2 = r.booking.id;
+assert.equal((await card(eliTok)).stamps, 0);
+await setStatus(e2, 'noshow'); assert.equal((await card(eliTok)).stamps, 3, 'no vino: el premio vuelve a la tarjeta');
+r = await call('POST', 'cancel', { id: e2, phone: '11 7777 1111' }); assert.equal(r.status, 409, 'un turno marcado "No vino" no se cancela desde la página');
+await setStatus(e2, 'confirmed'); assert.equal((await card(eliTok)).stamps, 0, 'deshacer "No vino" vuelve a usar el premio');
 
 console.log('✓ Club de Estudio Aurora: todas las pruebas pasaron');

@@ -239,10 +239,19 @@ function cleanBooking(b) {
     id: str(b.id, 60), name: str(b.name, 80).trim(), phone: str(b.phone, 30), email: str(b.email, 120).trim(), notes: str(b.notes, 500),
     serviceId: str(b.serviceId, 40), barberId: str(b.barberId, 40), date: str(b.date, 10), time: str(b.time, 5),
     duration: Math.max(15, Math.min(300, Number(b.duration) || 30)), price: Math.max(0, Number(b.price) || 0),
-    status: ["confirmed", "pending", "cancelled", "attended"].includes(b.status) ? b.status : "confirmed",
+    status: ["confirmed", "pending", "cancelled", "attended", "noshow"].includes(b.status) ? b.status : "confirmed",
     createdAt: str(b.createdAt || new Date().toISOString(), 40),
+    // cobro en el salón: "attended" = Cobrado (monto real cobrado y forma de pago)
+    ...(b.status === "attended" ? {
+      paidAmount: Math.max(0, Math.min(1e9, Math.round(Number(b.paidAmount ?? b.price) || 0))),
+      payMethod: PAY_METHODS.includes(b.payMethod) ? b.payMethod : "efectivo",
+      paidAt: str(b.paidAt || new Date().toISOString(), 40),
+    } : {}),
   };
 }
+const PAY_METHODS = ["efectivo", "transferencia", "mercadopago", "debito", "credito"];
+// lo que cuenta para el monto mínimo del club: lo que se cobró de verdad (o el precio, si todavía no se cobró)
+const chargedOf = (b) => (b.status === "attended" && Number.isFinite(b.paidAmount) ? b.paidAmount : b.price);
 // datos del club que guarda el servidor y el panel no puede cambiar (se conservan al guardar desde el panel)
 const KEEP = ["rewardName", "rewardService", "listPrice"];
 const keepClubFields = (b, old) => { for (const k of KEEP) if (old && old[k] !== undefined) b[k] = old[k]; return b; };
@@ -370,7 +379,7 @@ async function api(request, env, rawPath) {
       if (!row) return json({ error: "Turno no encontrado" }, 404);
       const b = JSON.parse(row.data);
       if (b.status === "cancelled") return json({ ok: true });
-      if (b.status === "attended") return json({ error: "Ese turno ya fue atendido." }, 409);
+      if (b.status === "attended" || b.status === "noshow") return json({ error: "Ese turno ya pasó por el salón." }, 409);
       if (startMs(b.date, b.time) - Date.now() < CANCEL_LIMIT_HOURS * 3600000) return json({ error: `Faltan menos de ${CANCEL_LIMIT_HOURS} h para el turno. Para cancelarlo escribí por WhatsApp.` }, 403);
       b.status = "cancelled";
       await saveBooking(env, b).run();
@@ -533,7 +542,7 @@ async function adminRoutes(env, path, method, body) {
     const cs = await clubSettings(env);
     for (const b of list) {
       const old = olds.get(b.id);
-      if (old && old.club_cid && old.status !== b.status) await onBookingStatus(db, cs, { id: b.id, club_cid: old.club_cid, reward: old.reward, price: b.price }, b.status);
+      if (old && old.club_cid && old.status !== b.status) await onBookingStatus(db, cs, { id: b.id, club_cid: old.club_cid, reward: old.reward, price: chargedOf(b) }, b.status);
     }
     return json({ ok: true });
   }

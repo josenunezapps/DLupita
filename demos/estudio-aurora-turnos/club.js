@@ -183,6 +183,15 @@
       return '<div>' + (b.reward ? '<span class="club-tag gift">🎁 Usa su premio' + (b.rewardName ? ': ' + e(b.rewardName) : '') + '</span>' : '') +
         '<span class="club-tag">⭐ Club: ' + b.club.stamps + '/' + c.goal + (ready ? ' · ¡tiene premio!' : '') + '</span></div>';
     };
+    // aviso en el cuadro de cobro: si este cobro suma sello y cómo queda la tarjeta
+    window.clubPayNote = function (b, amount) {
+      if (!b.club || !on()) return '';
+      var c = cfg();
+      if (b.status === 'attended') return '⭐ Este turno ya sumó su sello. La clienta tiene ' + b.club.stamps + '/' + c.goal + '.';
+      if (amount < c.minOrder) return '⭐ No suma sello: el club pide cobros desde ' + money(c.minOrder) + '.';
+      var next = b.club.stamps + 1;
+      return '⭐ Suma 1 sello en el club: queda en ' + Math.min(next, c.goal) + '/' + c.goal + (next >= c.goal ? '. ¡Completa la tarjeta y gana ' + c.reward + '!' : '.');
+    };
     window.clubConfirmLine = function (b) {
       if (!b.club || !on()) return '';
       var c = cfg(), link = cardLink(b.club.token);
@@ -222,7 +231,7 @@
       var svcs = (window.auroraAdmin ? auroraAdmin.services() : []).filter(function (s) { return s.active !== false; });
       var ri = c.rewardItem ? c.rewardItem.id : '';
       box.innerHTML =
-        '<div class="surface"><div class="surface-title"><div><h2>Club de clientes</h2><p>Cada turno que marcás como <b>Atendido</b> suma un sello en la tarjeta de la clienta. Con ' + c.goal + ' sellos gana: <b>' + e(c.reward) + '</b>, que usa al reservar. El link de su tarjeta va en el WhatsApp de confirmación.</p></div><span class="chip ' + (c.enabled ? 'confirmed' : 'cancelled') + '">' + (c.enabled ? 'Activo' : 'Apagado') + '</span></div>' +
+        '<div class="surface"><div class="surface-title"><div><h2>Club de clientes</h2><p>Cada turno que marcás como <b>💲 Cobrado</b> suma un sello en la tarjeta de la clienta. Con ' + c.goal + ' sellos gana: <b>' + e(c.reward) + '</b>, que usa al reservar. El link de su tarjeta va en el WhatsApp de confirmación.</p></div><span class="chip ' + (c.enabled ? 'confirmed' : 'cancelled') + '">' + (c.enabled ? 'Activo' : 'Apagado') + '</span></div>' +
         '<div class="cl-kpis"><div><b>' + cs.length + '</b><span>clientes en el club</span></div><div><b>' + (cs.length ? Math.round(back / cs.length * 100) : 0) + '%</b><span>volvieron (' + back + ')</span></div><div><b>' + monthStamps + '</b><span>sellos este mes</span></div><div><b>' + monthGifts + '</b><span>premios este mes</span></div></div></div>' +
         '<div class="surface"><div class="surface-title"><div><h2>Clientes</h2><p>Se suman solos con su primera reserva.</p></div></div>' +
         '<div class="cl-seg">' + [['todos', 'Todos'], ['premio', '🎁 Con premio'], ['recuperar', '💤 Para recuperar']].map(function (k) { return '<button type="button" class="' + (cview === k[0] ? 'sel' : '') + '" data-cview="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>' +
@@ -237,7 +246,7 @@
         '<div class="field"><label for="club-goal">Sellos para el premio</label><input id="club-goal" type="number" min="3" max="20" value="' + c.goal + '"></div>' +
         '<div class="field"><label for="club-reward">Premio (lo que ve la clienta)</label><input id="club-reward" maxlength="90" value="' + e(c.reward) + '"></div>' +
         '<div class="field"><label for="club-item">Servicio sin cargo al usar el premio</label><select id="club-item"><option value="">— Ninguno (solo el texto del premio) —</option>' + svcs.map(function (s) { return '<option value="' + e(s.id) + '" ' + (ri === s.id ? 'selected' : '') + '>' + e(s.name) + '</option>'; }).join('') + '</select></div>' +
-        '<div class="field"><label for="club-min">Monto mínimo del servicio para sumar sello (0 = todos)</label><input id="club-min" type="number" min="0" step="1000" value="' + c.minOrder + '"></div>' +
+        '<div class="field"><label for="club-min">Monto mínimo cobrado para sumar sello (0 = todos)</label><input id="club-min" type="number" min="0" step="1000" value="' + c.minOrder + '"></div>' +
         '<div class="field"><label for="club-ref">Sellos por recomendar a una amiga (para las dos; 0 = sin referidos)</label><input id="club-ref" type="number" min="0" max="5" value="' + c.refBonus + '"></div>' +
         '<div class="field"><label for="club-rev">Link para dejar reseña en Google (opcional)</label><input id="club-rev" placeholder="https://g.page/r/..." value="' + e(c.reviewUrl || '') + '"></div>' +
         '<div class="field"><label for="club-revn">Pedir la reseña desde la visita n.º</label><input id="club-revn" type="number" min="1" max="50" value="' + c.reviewAfter + '"></div>' +

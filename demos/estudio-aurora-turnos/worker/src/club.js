@@ -5,7 +5,7 @@
 //
 // Reglas:
 // - Al cliente lo identifica su teléfono (10 dígitos, Argentina). Entra al club solo, con su primera reserva.
-// - 1 sello por turno atendido (si el precio llega al monto mínimo). Un turno suma una sola vez; si se deshace
+// - 1 sello por turno cobrado en el salón (estado 'attended' = Cobrado; si lo cobrado llega al monto mínimo). Un turno suma una sola vez; si se deshace
 //   (vuelve a confirmado) o se cancela, el sello se descuenta.
 // - Con `goal` sellos gana el premio. Lo usa al reservar con su link de tarjeta (token) y para el mismo teléfono:
 //   se descuenta al reservar y se devuelve si el turno se cancela.
@@ -18,7 +18,9 @@ const s = (v, max) => String(v ?? '').trim().slice(0, max);
 const int = (v, lo, hi, def) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def; };
 export class ClubError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const fail = (st, m) => { throw new ClubError(st, m); };
-const DONE = 'attended', CANCELLED = 'cancelled';
+const DONE = 'attended', CANCELLED = 'cancelled', NOSHOW = 'noshow';
+// el premio vuelve a la tarjeta si el turno se cancela o la clienta no vino
+const refunds = st => st === CANCELLED || st === NOSHOW;
 
 // Celular argentino a 10 dígitos (característica + número), sin 0, 15, 54 ni 9.
 export function normPhone(p) {
@@ -125,8 +127,8 @@ export async function onBookingStatus(db, settings, booking, status) {
   }
   if (booking.reward) {
     const red = await has('redeem');
-    if (status === CANCELLED && red) stmts.push(db.prepare('UPDATE club_customers SET stamps = stamps + ?, redeemed = redeemed - 1 WHERE id = ?').bind(red.n, cid), db.prepare('DELETE FROM club_events WHERE id = ?').bind(red.id));
-    if (status !== CANCELLED && !red) {
+    if (refunds(status) && red) stmts.push(db.prepare('UPDATE club_customers SET stamps = stamps + ?, redeemed = redeemed - 1 WHERE id = ?').bind(red.n, cid), db.prepare('DELETE FROM club_events WHERE id = ?').bind(red.id));
+    if (!refunds(status) && !red) {
       // vuelve de cancelado: se vuelve a descontar si le alcanzan los sellos; si no, el turno sigue sin premio
       const c = await db.prepare('SELECT stamps FROM club_customers WHERE id = ?').bind(cid).first();
       if (c && c.stamps >= club.goal) stmts.push(db.prepare('UPDATE club_customers SET stamps = stamps - ?, redeemed = redeemed + 1 WHERE id = ?').bind(club.goal, cid), ev(db, cid, 'redeem', club.goal, ref));

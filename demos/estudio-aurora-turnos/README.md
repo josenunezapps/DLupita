@@ -12,7 +12,8 @@ Clon de la app de Sebastián González con datos ficticios (Estudio Aurora, Vale
 ## Club de clientes (Zenix Club integrado)
 
 - La clienta entra sola con su primera reserva (se la identifica por el teléfono, 10 dígitos).
-- Suma 1 sello cuando el salón marca el turno como **Atendido** en el panel (una sola vez; deshacer o cancelar lo descuenta).
+- Suma 1 sello cuando el salón marca el turno como **💲 Cobrado** en el panel y carga el monto y la forma de pago (una sola vez; el monto mínimo se compara con lo cobrado; deshacer o cancelar lo descuenta). "No vino" no suma y devuelve el premio.
+- Pestaña **💲 Caja**: lo cobrado del día y del mes, por forma de pago.
 - Con la meta (8 por defecto) gana el premio, que usa al reservar con la casilla "Usar mi premio del club" (solo desde su link y con su teléfono). Cancelar el turno se lo devuelve.
 - Tarjeta: `/?club=<token>` · invitación: `/?ref=<token>` · botón flotante "⭐ Club X/8".
 - Panel: pestaña **⭐ Club** (resumen, listas, +1 sello, canjear con deshacer, WhatsApp, carga manual y ajustes) e insignias en cada turno. El botón **WhatsApp** de cada turno manda la confirmación con el sello y el link de la tarjeta.
