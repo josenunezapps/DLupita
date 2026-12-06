@@ -1,0 +1,1 @@
+{"name":"feria-abierta","version":"0.2.0","private":true,"description":"Marketplace multivendedor para ferias","scripts":{"start":"node server.js","test":"node --test test.js"},"engines":{"node":">=22.13.0"}}
