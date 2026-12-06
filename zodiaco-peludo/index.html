@@ -4,86 +4,91 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zodíaco Peludo</title>
+<meta name="description" content="La carta astral de tu perro, gato, conejo o pájaro, con humor. Llevate su tarjeta para compartir.">
+<meta name="theme-color" content="#ffe9dc">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-/* VOICE: juguetón, cálido, de feria de barrio con humor.
-   IDEA: una carta de tarot/zodíaco hecha para tu mascota.
+/* VOICE: juguetón, cálido, con humor de barrio.
+   IDEA: una carta de zodíaco hecha para tu mascota.
    PICTURE: la tarjeta vertical generada, con foto, signo y rasgos.
    COLOUR and TYPE: durazno + ciruela nocturna + coral; Fredoka y Nunito.
-   LAYOUT: formulario en una columna, tarjeta grande al lado; abajo semana y carta completa. */
+   LAYOUT: mis mascotas arriba, formulario y tarjeta, semana, carta completa. */
 :root{color-scheme:light dark;--bg:light-dark(#ffe9dc,#1b1426);--ink:light-dark(#2a1b3d,#f6ecff);--soft:light-dark(#6b5a7d,#b9a8cc);--panel:light-dark(#fff8f3,#261c35);--line:light-dark(#f1cdb8,#3a2d4d);--plum:#2a1b3d;--coral:#ff5d73;--butter:#ffd166;--lilac:#b8a4ff}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;line-height:1.05;text-wrap:balance;margin:0}
-.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
 .wrap{max-width:1240px;margin:0 auto}
 .small{font-size:13px;color:var(--soft)}
 button,input,select{font:inherit;font-size:16px}
-.btn{min-height:44px;border:0;border-radius:999px;padding:10px 22px;font-weight:800;cursor:pointer;background:var(--coral);color:#fff}
+.btn{min-height:44px;border:0;border-radius:999px;padding:10px 22px;font-weight:800;cursor:pointer;background:var(--coral);color:#fff;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .btn.alt{background:transparent;color:var(--ink);border:2px solid var(--ink)}
-.btn:focus-visible,input:focus-visible,select:focus-visible,label.chip:focus-within{outline:3px solid var(--lilac);outline-offset:2px}
+.btn[disabled]{opacity:.6;cursor:wait}
+.btn:focus-visible,input:focus-visible,select:focus-visible,label.chip:focus-within,.pet:focus-visible{outline:3px solid var(--lilac);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 
 <style>
-.top{padding-bottom:8px}
+.top{padding-bottom:6px}
 .top h1{font-size:clamp(36px,6vw,52px)}
 .top p{max-width:60ch;margin:10px 0 0;font-size:17px}
+.pets{display:flex;gap:10px;overflow-x:auto;padding:16px 0 4px;scroll-snap-type:x mandatory}
+.pet{flex:none;scroll-snap-align:start;display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 14px 6px 6px;border-radius:999px;border:2px solid var(--line);background:var(--panel);color:var(--ink);font-weight:800;cursor:pointer}
+.pet img,.pet .ph{width:36px;height:36px;border-radius:50%;object-fit:cover;background:var(--line);display:grid;place-items:center;font-size:18px}
+.pet.on{border-color:var(--coral)}
+.pet.add{padding-left:14px;border-style:dashed}
 </style>
 <header class="band top"><div class="wrap">
   <h1>Zodíaco Peludo</h1>
-  <p>La carta astral de tu perro, tu gato o tu tortuga, escrita por las estrellas (y con mucho humor). Completá los datos y llevate su tarjeta para compartir.</p>
+  <p>La carta astral de tu perro, gato, conejo o pájaro, escrita por las estrellas (y con mucho humor). Completá los datos y llevate su tarjeta para compartir.</p>
+  <div class="pets" id="pets" aria-label="Mis mascotas"></div>
 </div></header>
 
 <style>
 .main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:start}
 form{background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:22px;display:grid;gap:16px}
-.f label.t{display:block;font-weight:800;margin-bottom:6px}
+.f .t{display:block;font-weight:800;margin-bottom:6px}
 .f input[type=text],.f input[type=date],.f select{width:100%;min-height:46px;border:2px solid var(--line);border-radius:14px;padding:8px 12px;background:var(--bg);color:var(--ink)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-label.chip{position:relative;display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border-radius:999px;border:2px solid var(--line);cursor:pointer;font-weight:700}
+label.chip{position:relative;display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border-radius:999px;border:2px solid var(--line);cursor:pointer;font-weight:700}
 label.chip input{position:absolute;opacity:0;inset:0;cursor:pointer}
 label.chip:has(input:checked){background:var(--plum);color:#fff;border-color:var(--plum)}
 .photo{display:flex;align-items:center;gap:12px}
 .photo img{width:56px;height:56px;border-radius:50%;object-fit:cover;background:var(--line)}
+.row{display:flex;flex-wrap:wrap;gap:10px}
 .res{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,3vw,36px);align-items:start}
 .cardimg{width:100%;max-width:360px;aspect-ratio:9/16;border-radius:22px;box-shadow:0 18px 40px rgba(42,27,61,.3);display:block;background:var(--plum);animation:pop .5s ease}
 @keyframes pop{from{transform:translateY(12px) rotate(-1.5deg);opacity:.3}to{transform:none;opacity:1}}
-.sign{font-family:Fredoka,sans-serif;font-size:clamp(34px,5vw,48px)}
+.sign{font-family:Fredoka,sans-serif;font-size:clamp(32px,5vw,46px);line-height:1.05}
 .meta{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
 .meta span{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:14px;font-weight:700}
 .read p{margin:0 0 12px;max-width:60ch}
-.meter{height:14px;border-radius:999px;background:var(--line);overflow:hidden;margin:6px 0 6px}
+.meter{height:14px;border-radius:999px;background:var(--line);overflow:hidden;margin:6px 0}
 .meter i{display:block;height:100%;background:linear-gradient(90deg,var(--coral),var(--butter));border-radius:999px}
-.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 @media(max-width:860px){.main{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.res{grid-template-columns:minmax(0,1fr)}.cardimg{margin:0 auto}}
 </style>
 <main class="band" style="padding-top:12px"><div class="wrap main">
   <form id="f" class="f" autocomplete="off">
-    <div><label class="t" for="nm">Nombre de tu mascota</label><input id="nm" type="text" maxlength="24" value="Morena" required></div>
-    <div><span class="t" style="font-weight:800;display:block;margin-bottom:6px">Es un…</span>
-      <div class="chips">
-        <label class="chip"><input type="radio" name="sp" value="perro" checked>Perro</label>
-        <label class="chip"><input type="radio" name="sp" value="gato">Gato</label>
-        <label class="chip"><input type="radio" name="sp" value="otro">Otro</label>
-      </div></div>
-    <div><span class="t" style="font-weight:800;display:block;margin-bottom:6px">¿Qué fecha sabés?</span>
+    <div><label class="t" for="nm">Nombre de tu mascota</label><input id="nm" type="text" maxlength="24" required></div>
+    <div><span class="t">Es un…</span>
+      <div class="chips" id="sps"></div></div>
+    <div><span class="t">¿Qué fecha sabés?</span>
       <div class="chips">
         <label class="chip"><input type="radio" name="dt" value="n" checked>Nacimiento</label>
         <label class="chip"><input type="radio" name="dt" value="a">Adopción</label>
       </div></div>
-    <div><label class="t" for="fd">Fecha</label><input id="fd" type="date" value="2021-04-28" required></div>
+    <div><label class="t" for="fd">Fecha</label><input id="fd" type="date" required></div>
     <div><label class="t" for="os">Tu signo (para la compatibilidad)</label>
       <select id="os"><option value="">Prefiero no decirlo</option></select></div>
     <div class="photo"><img id="pv" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><div><label class="t" for="ph">Foto (opcional)</label><input id="ph" type="file" accept="image/*"></div></div>
-    <button class="btn" type="submit">Consultar a las estrellas</button>
-    <p class="small" style="margin:0">Morena es un ejemplo para que veas cómo queda.</p>
+    <div class="row"><button class="btn" type="submit">Consultar a las estrellas</button><button class="btn alt" type="button" id="del" hidden>Borrar</button></div>
+    <p class="small" style="margin:0" id="fnote">Se guarda en este dispositivo para que la consultes cada semana.</p>
   </form>
 
   <section class="res" aria-live="polite">
@@ -94,151 +99,334 @@ label.chip:has(input:checked){background:var(--plum);color:#fff;border-color:var
       <p id="p1"></p>
       <p><b>Manía conocida:</b> <span id="ma"></span></p>
       <div id="cp"></div>
-      <div class="acts">
-        <a class="btn" id="dl" download="zodiaco-peludo.png" style="text-decoration:none;display:inline-flex;align-items:center">Descargar tarjeta</a>
+      <div class="row" style="margin-top:16px">
+        <button class="btn" type="button" id="dl">Descargar tarjeta</button>
+        <button class="btn alt" type="button" id="sh" hidden>Compartir</button>
       </div>
-      <p class="small">En el celular también podés mantener apretada la tarjeta para guardarla.</p>
+      <p class="small" id="hint">También podés mantener apretada la tarjeta para guardarla.</p>
     </div>
   </section>
 </div></main>
 
 <style>
 .week{background:var(--plum);color:#f6ecff}
-.week h2{font-size:clamp(28px,4vw,36px);margin-bottom:18px}
-.wg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.week h2{font-size:clamp(28px,4vw,36px)}
+.week .sub{margin:6px 0 18px;color:#d9c9ef}
+.wg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
 .wg div{background:rgba(255,255,255,.07);border-radius:18px;padding:18px}
 .wg h3{font-size:20px;color:var(--butter);margin-bottom:6px}
 .wg p{margin:0}
-@media(max-width:700px){.wg{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.wg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.wg{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section class="band week"><div class="wrap">
   <h2 id="wt">Su semana</h2>
+  <p class="sub" id="wd"></p>
   <div class="wg" id="wk"></div>
 </div></section>
 
 <style>
 .full h2{font-size:clamp(28px,4vw,36px)}
-.lock{position:relative;margin-top:18px;background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:24px;overflow:hidden}
+.lock{position:relative;margin-top:18px;background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:24px;overflow:hidden;min-height:340px}
 .lock .body{display:grid;gap:14px;max-width:70ch}
-.lock.locked .body{filter:blur(6px);user-select:none;pointer-events:none}
-.pay{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;background:color-mix(in srgb,var(--panel) 40%,transparent)}
+.lock .body p{margin:0}
+.lock.locked .body{filter:blur(7px);user-select:none;pointer-events:none}
+.pay{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;background:color-mix(in srgb,var(--panel) 45%,transparent)}
 .lock:not(.locked) .pay{display:none}
 .pay h3{font-size:24px;margin-bottom:6px}
 .price{font-family:Fredoka,sans-serif;font-size:32px;margin:6px 0 12px}
-.ok{display:none;background:var(--butter);color:#2a1b3d;border-radius:14px;padding:10px 14px;font-weight:700}
-.lock:not(.locked) .ok{display:block}
-footer{padding-top:0}
+.msg{min-height:1.5em;margin:10px 0 0;font-weight:700}
+.unl{display:none;flex-wrap:wrap;gap:10px;margin-top:6px}
+.lock:not(.locked) .unl{display:flex}
 </style>
 <section class="band full"><div class="wrap">
   <h2>La carta completa</h2>
   <div class="lock locked" id="lk">
     <div class="body">
-      <p class="ok">Demo: en la versión real, acá se paga con Mercado Pago y se descarga el PDF.</p>
       <p><b>Su misión en la vida:</b> <span id="mi"></span></p>
       <p><b>Lo que le molesta de vos:</b> <span id="mo"></span></p>
+      <p><b>Su superpoder:</b> <span id="po"></span></p>
+      <p><b>Si fuera humano, trabajaría de:</b> <span id="tr"></span></p>
       <p><b>Planeta regente:</b> <span id="pl"></span></p>
       <p><b>Su elemento en casa:</b> <span id="el"></span></p>
-      <p><b>Cómo demostrarle amor según su signo:</b> <span id="am"></span></p>
+      <p><b>Cómo demostrarle amor:</b> <span id="am"></span></p>
+      <p><b>Compatibilidad con otras mascotas:</b> <span id="ot"></span></p>
+      <div class="unl"><button class="btn" type="button" id="pdf">Descargar la carta en PDF</button></div>
     </div>
     <div class="pay"><div>
       <h3>Desbloqueá la carta completa</h3>
-      <p style="margin:0">Misión de vida, qué le molesta de vos, cómo mimarla según su signo y un PDF para imprimir.</p>
-      <div class="price">$ 2.500</div>
-      <button class="btn" id="ub" type="button">Desbloquear (demo)</button>
+      <p style="margin:0;max-width:44ch">Misión de vida, superpoder, qué le molesta de vos, cómo mimarla y un PDF lindo para guardar o imprimir.</p>
+      <div class="price" id="pr">$ 2.500</div>
+      <button class="btn" id="ub" type="button">Desbloquear</button>
+      <p class="msg" id="pm"></p>
     </div></div>
   </div>
 </div></section>
 
-<footer class="band"><div class="wrap"><p class="small">Zodíaco Peludo es puro entretenimiento. Para cualquier cosa de salud o conducta, consultá a tu veterinario.</p></div></footer>
+<footer class="band"><div class="wrap"><p class="small">Zodíaco Peludo es puro entretenimiento. Para cualquier cosa de salud o conducta, consultá a tu veterinario. Tus mascotas se guardan solo en este dispositivo.</p></div></footer>
 
 <script>
 {
+const PRECIO_WEB = 2500;          // debe coincidir con PRECIO del Worker
+const API = '/api';               // mismo dominio que el Worker
+const NATIVE = typeof window.Android !== 'undefined';
+
+const SP=[['perro','Perro'],['gato','Gato'],['conejo','Conejo'],['ave','Pájaro'],['otro','Otro']];
 const S=[
-{n:'Capricornio',g:'♑',el:'Tierra',pl:'Saturno',s:1222,t:['Responsable','Serio','Paciente'],perro:'Se toma el trabajo de cuidar la casa más en serio que vos el tuyo.',gato:'Te mira con cara de jefe cuando llegás tarde a darle de comer.',otro:'Maduro desde chiquito: un alma vieja en un cuerpo peludo.',ma:'Esperar la cena en el mismo lugar, a la misma hora, todos los días.',mi:'Mantener el orden y la disciplina en el hogar.',mo:'La impuntualidad y los cambios de planes.'},
-{n:'Acuario',g:'♒',el:'Aire',pl:'Urano',s:120,t:['Original','Independiente','Raro (del bueno)'],perro:'Prefiere la caja del juguete antes que el juguete.',gato:'Duerme en posiciones que desafían la anatomía.',otro:'Nadie en la historia hizo lo que hace. Y está orgulloso.',ma:'Mirar fijo un rincón vacío durante minutos.',mi:'Romper todas las reglas que pusiste.',mo:'Que lo trates como a cualquier otra mascota.'},
-{n:'Piscis',g:'♓',el:'Agua',pl:'Neptuno',s:219,t:['Soñador','Tierno','Empático'],perro:'Sabe cuándo estás triste y se te acuesta encima sin preguntar.',gato:'Sueña tan fuerte que mueve las patitas dormido.',otro:'Vive en su propio mundo, y es un mundo muy lindo.',ma:'Dormir 18 horas y soñar con aventuras.',mi:'Dar amor sin condiciones (y pedir el doble a cambio).',mo:'Los ruidos fuertes y que lo despierten de la siesta.'},
-{n:'Aries',g:'♈',el:'Fuego',pl:'Marte',s:321,t:['Valiente','Impulsivo','Siempre primero'],perro:'Sale disparado por la puerta antes de que termines de decir “paseo”.',gato:'Te ataca los pies a las 3 de la mañana: alguien tenía que empezar la pelea.',otro:'Es el primero en llegar a la comida y el último en pedir perdón.',ma:'Reaccionar al timbre aunque nadie haya tocado.',mi:'Proteger la casa de bolsas, aspiradoras y carteros.',mo:'Que lo hagas esperar. Por lo que sea.'},
-{n:'Tauro',g:'♉',el:'Tierra',pl:'Venus',s:420,t:['Leal','Comilón','Ama su cama'],perro:'Reconoce el ruido del paquete de galletitas a tres ambientes de distancia.',gato:'Eligió un almohadón en 2022 y no piensa negociarlo.',otro:'Con comida y una manta, el resto del universo puede esperar.',ma:'Mirarte fijo mientras comés, sin parpadear y con dignidad.',mi:'Demostrar que la siesta es un deporte de alto rendimiento.',mo:'Que le cambies la comida sin consultarle.'},
-{n:'Géminis',g:'♊',el:'Aire',pl:'Mercurio',s:521,t:['Curioso','Charlatán','Dos personalidades'],perro:'Saluda a todo el parque como si fueran amigos de la infancia.',gato:'Te pide mimos y te muerde la mano en el mismo segundo.',otro:'Nunca hace lo mismo dos días seguidos, y ahí está el encanto.',ma:'“Hablarte” con ruiditos justo cuando estás al teléfono.',mi:'Revisar cada bolsa del súper antes que vos.',mo:'El aburrimiento. Y las puertas cerradas.'},
-{n:'Cáncer',g:'♋',el:'Agua',pl:'la Luna',s:621,t:['Mimoso','Sensible','Casero'],perro:'Te sigue al baño. Siempre. Es su forma de decirte que te quiere.',gato:'Te amasa la panza como si estuviera haciendo pan casero.',otro:'Su lugar favorito del mundo es donde estés vos.',ma:'Ponerse triste apenas ve la valija.',mi:'Cuidar a la familia, aunque nadie se lo haya pedido.',mo:'Que te vayas sin despedirte.'},
-{n:'Leo',g:'♌',el:'Fuego',pl:'el Sol',s:723,t:['Carismático','Coqueto','Protagonista'],perro:'Posa para las fotos. Sabe cuál es su mejor perfil.',gato:'Se sienta en el teclado porque la reunión era sobre él.',otro:'Cree que las visitas vienen a verlo a él. Y tiene razón.',ma:'Acostarse justo en el rayo de sol, como en una alfombra roja.',mi:'Recibir aplausos por el solo hecho de existir.',mo:'Que le prestes atención a otra mascota (o al celular).'},
-{n:'Virgo',g:'♍',el:'Tierra',pl:'Mercurio',s:823,t:['Ordenado','Observador','Exigente'],perro:'Inspecciona el plato antes de comer, por las dudas.',gato:'Te juzga en silencio si la piedrita no está impecable.',otro:'Tiene una rutina y vos sos parte de ella. Puntualidad, por favor.',ma:'Dar tres vueltas exactas antes de acostarse.',mi:'Supervisar que todo en la casa esté en su lugar.',mo:'Que le muevas la cucha o el plato un centímetro.'},
-{n:'Libra',g:'♎',el:'Aire',pl:'Venus',s:923,t:['Encantador','Sociable','Indeciso'],perro:'Quiere salir. No, entrar. No, salir. Mejor se queda en la puerta.',gato:'Se lleva bien con todos, siempre que respeten su espacio.',otro:'Es el diplomático de la casa: calma cualquier pelea con una mirada.',ma:'Quedarse parado en la puerta abierta sin decidir de qué lado.',mi:'Llevar armonía (y pelos) a todos los rincones.',mo:'Los gritos, el lío y que lo apures.'},
-{n:'Escorpio',g:'♏',el:'Agua',pl:'Plutón',s:1023,t:['Intenso','Misterioso','Leal a muerte'],perro:'Mira por la ventana como si estuviera resolviendo un caso policial.',gato:'Desaparece horas y vuelve con cara de “no preguntes”.',otro:'Sabe mucho más de lo que muestra.',ma:'Esconder juguetes en lugares que solo él conoce.',mi:'Descubrir todos los secretos de la casa.',mo:'Que le mientas con lo del veterinario.'},
-{n:'Sagitario',g:'♐',el:'Fuego',pl:'Júpiter',s:1122,t:['Aventurero','Optimista','Libre'],perro:'Cada paseo es una expedición y cada charco, una oportunidad.',gato:'Explora el ropero, el balcón del vecino y el techo, en ese orden.',otro:'Si hay una puerta abierta, hay un plan.',ma:'Tirar de la correa hacia el lugar más lejano posible.',mi:'Conocer todos los olores del barrio.',mo:'Quedarse encerrado un día de lluvia.'}
+{n:'Capricornio',g:'♑',el:'Tierra',pl:'Saturno',s:1222,t:['Responsable','Serio','Paciente'],perro:'Se toma el trabajo de cuidar la casa más en serio que vos el tuyo.',gato:'Te mira con cara de jefe cuando llegás tarde a darle de comer.',conejo:'Revisa su jaula cada mañana como un gerente en su primer día.',ave:'Canta a la misma hora todos los días: es el despertador de la casa.',otro:'Maduro desde chiquito: un alma vieja en un cuerpo peludo.',ma:'Esperar la cena en el mismo lugar, a la misma hora, todos los días.',mi:'Mantener el orden y la disciplina en el hogar.',mo:'La impuntualidad y los cambios de planes.',po:'Paciencia infinita (salvo con la comida).',tr:'gerente de banco: serio, puntual y desconfiado.'},
+{n:'Acuario',g:'♒',el:'Aire',pl:'Urano',s:120,t:['Original','Independiente','Raro (del bueno)'],perro:'Prefiere la caja del juguete antes que el juguete.',gato:'Duerme en posiciones que desafían la anatomía.',conejo:'Hace saltitos raros sin motivo aparente: es arte moderno.',ave:'Inventa melodías que ningún otro pájaro conoce.',otro:'Nadie en la historia hizo lo que hace. Y está orgulloso.',ma:'Mirar fijo un rincón vacío durante minutos.',mi:'Romper todas las reglas que pusiste.',mo:'Que lo trates como a cualquier otra mascota.',po:'Sorprenderte justo cuando creés que ya lo conocés.',tr:'inventor de cosas que nadie pidió.'},
+{n:'Piscis',g:'♓',el:'Agua',pl:'Neptuno',s:219,t:['Soñador','Tierno','Empático'],perro:'Sabe cuándo estás triste y se te acuesta encima sin preguntar.',gato:'Sueña tan fuerte que mueve las patitas dormido.',conejo:'Se queda quieto mirando la nada, como meditando.',ave:'Se duerme con la cabeza entre las plumas y cara de paz total.',otro:'Vive en su propio mundo, y es un mundo muy lindo.',ma:'Dormir 18 horas y soñar con aventuras.',mi:'Dar amor sin condiciones (y pedir el doble a cambio).',mo:'Los ruidos fuertes y que lo despierten de la siesta.',po:'Saber cómo te sentís antes que vos.',tr:'poeta o terapeuta.'},
+{n:'Aries',g:'♈',el:'Fuego',pl:'Marte',s:321,t:['Valiente','Impulsivo','Siempre primero'],perro:'Sale disparado por la puerta antes de que termines de decir “paseo”.',gato:'Te ataca los pies a las 3 de la mañana: alguien tenía que empezar la pelea.',conejo:'Corre por la casa a toda velocidad y frena justo antes de la pared.',ave:'Le grita al espejo porque alguien tiene que ganar.',otro:'Es el primero en llegar a la comida y el último en pedir perdón.',ma:'Reaccionar al timbre aunque nadie haya tocado.',mi:'Proteger la casa de bolsas, aspiradoras y carteros.',mo:'Que lo hagas esperar. Por lo que sea.',po:'Arrancar cualquier aventura en cero segundos.',tr:'bombero o piloto de carreras.'},
+{n:'Tauro',g:'♉',el:'Tierra',pl:'Venus',s:420,t:['Leal','Comilón','Ama su cama'],perro:'Reconoce el ruido del paquete de galletitas a tres ambientes de distancia.',gato:'Eligió un almohadón en 2022 y no piensa negociarlo.',conejo:'Mastica con una calma que da envidia.',ave:'Defiende su comedero como si fuera una herencia familiar.',otro:'Con comida y una manta, el resto del universo puede esperar.',ma:'Mirarte fijo mientras comés, sin parpadear y con dignidad.',mi:'Demostrar que la siesta es un deporte de alto rendimiento.',mo:'Que le cambies la comida sin consultarle.',po:'Encontrar el lugar más cómodo de cualquier casa.',tr:'catador profesional.'},
+{n:'Géminis',g:'♊',el:'Aire',pl:'Mercurio',s:521,t:['Curioso','Charlatán','Dos personalidades'],perro:'Saluda a todo el parque como si fueran amigos de la infancia.',gato:'Te pide mimos y te muerde la mano en el mismo segundo.',conejo:'Mueve la nariz a mil por hora: está procesando mucha información.',ave:'Imita el timbre, el microondas y el tono de tu celular.',otro:'Nunca hace lo mismo dos días seguidos, y ahí está el encanto.',ma:'“Hablarte” con ruiditos justo cuando estás al teléfono.',mi:'Revisar cada bolsa del súper antes que vos.',mo:'El aburrimiento. Y las puertas cerradas.',po:'Entretener a cualquiera, siempre.',tr:'conductor de radio.'},
+{n:'Cáncer',g:'♋',el:'Agua',pl:'la Luna',s:621,t:['Mimoso','Sensible','Casero'],perro:'Te sigue al baño. Siempre. Es su forma de decirte que te quiere.',gato:'Te amasa la panza como si estuviera haciendo pan casero.',conejo:'Se acerca despacito a pedir mimos y ya no se va.',ave:'Se te sube al hombro y no se quiere bajar.',otro:'Su lugar favorito del mundo es donde estés vos.',ma:'Ponerse triste apenas ve la valija.',mi:'Cuidar a la familia, aunque nadie se lo haya pedido.',mo:'Que te vayas sin despedirte.',po:'Hacer que cualquier lugar se sienta hogar.',tr:'cocinero de comida casera.'},
+{n:'Leo',g:'♌',el:'Fuego',pl:'el Sol',s:723,t:['Carismático','Coqueto','Protagonista'],perro:'Posa para las fotos. Sabe cuál es su mejor perfil.',gato:'Se sienta en el teclado porque la reunión era sobre él.',conejo:'Se acicala más que cualquier humano de la casa.',ave:'Infla las plumas cada vez que hay visitas.',otro:'Cree que las visitas vienen a verlo a él. Y tiene razón.',ma:'Acostarse justo en el rayo de sol, como en una alfombra roja.',mi:'Recibir aplausos por el solo hecho de existir.',mo:'Que le prestes atención a otra mascota (o al celular).',po:'Robarse todas las miradas.',tr:'estrella de cine (obvio).'},
+{n:'Virgo',g:'♍',el:'Tierra',pl:'Mercurio',s:823,t:['Ordenado','Observador','Exigente'],perro:'Inspecciona el plato antes de comer, por las dudas.',gato:'Te juzga en silencio si la piedrita no está impecable.',conejo:'Usa siempre el mismo rincón para todo. Orden ante todo.',ave:'Acomoda las semillas antes de comer.',otro:'Tiene una rutina y vos sos parte de ella. Puntualidad, por favor.',ma:'Dar tres vueltas exactas antes de acostarse.',mi:'Supervisar que todo en la casa esté en su lugar.',mo:'Que le muevas la cucha o el plato un centímetro.',po:'Notar el más mínimo cambio en la casa.',tr:'inspector de calidad.'},
+{n:'Libra',g:'♎',el:'Aire',pl:'Venus',s:923,t:['Encantador','Sociable','Indeciso'],perro:'Quiere salir. No, entrar. No, salir. Mejor se queda en la puerta.',gato:'Se lleva bien con todos, siempre que respeten su espacio.',conejo:'Se lleva bien con todos, incluso con el perro.',ave:'Canta a dúo con quien sea, aunque sea la radio.',otro:'Es el diplomático de la casa: calma cualquier pelea con una mirada.',ma:'Quedarse parado en la puerta abierta sin decidir de qué lado.',mi:'Llevar armonía (y pelos) a todos los rincones.',mo:'Los gritos, el lío y que lo apures.',po:'Calmar el ambiente con su sola presencia.',tr:'diplomático internacional.'},
+{n:'Escorpio',g:'♏',el:'Agua',pl:'Plutón',s:1023,t:['Intenso','Misterioso','Leal a muerte'],perro:'Mira por la ventana como si estuviera resolviendo un caso policial.',gato:'Desaparece horas y vuelve con cara de “no preguntes”.',conejo:'Te observa desde abajo del sillón. Sabe cosas.',ave:'Te mira de costado con un solo ojo, y eso lo dice todo.',otro:'Sabe mucho más de lo que muestra.',ma:'Esconder juguetes en lugares que solo él conoce.',mi:'Descubrir todos los secretos de la casa.',mo:'Que le mientas con lo del veterinario.',po:'Encontrar dónde escondiste las golosinas.',tr:'detective privado.'},
+{n:'Sagitario',g:'♐',el:'Fuego',pl:'Júpiter',s:1122,t:['Aventurero','Optimista','Libre'],perro:'Cada paseo es una expedición y cada charco, una oportunidad.',gato:'Explora el ropero, el balcón del vecino y el techo, en ese orden.',conejo:'Cada vez que lo soltás, explora un ambiente nuevo.',ave:'Si la jaula queda abierta, sale a recorrer el mundo (o el living).',otro:'Si hay una puerta abierta, hay un plan.',ma:'Tirar de la correa hacia el lugar más lejano posible.',mi:'Conocer todos los olores del barrio.',mo:'Quedarse encerrado un día de lluvia.',po:'Convertir cualquier día en una aventura.',tr:'guía de turismo en el fin del mundo.'}
 ];
 const ORD=['Aries','Tauro','Géminis','Cáncer','Leo','Virgo','Libra','Escorpio','Sagitario','Capricornio','Acuario','Piscis'];
 const AM={Fuego:'Juegos, paseos largos y desafíos nuevos. Se aburre rápido.',Tierra:'Rutina, buena comida y una cama que sea solo suya.',Aire:'Juguetes nuevos, visitas y mucha charla (sí, hablale).',Agua:'Mimos, tiempo juntos y un rincón tranquilo para refugiarse.'};
 const ELH={Fuego:'Es la chispa de la casa: donde hay movimiento, ahí está.',Tierra:'Es el ancla de la casa: tranquilo, constante y de costumbres.',Aire:'Es el alma social de la casa: todo le interesa, todo lo investiga.',Agua:'Es el corazón de la casa: siente todo lo que pasa a su alrededor.'};
+const OT={Fuego:'Se lleva genial con mascotas de Aire, que le siguen el ritmo. Con las de Agua, mejor de a poco.',Tierra:'Su mejor compañía son las mascotas de Agua: tranquilas y cariñosas. Las de Fuego lo cansan.',Aire:'Se divierte con mascotas de Fuego. Las de Tierra le parecen un poco aburridas.',Agua:'Encuentra calma con mascotas de Tierra. Las de Aire lo marean un poco.'};
+const W={
+a:['Alguien del barrio le va a robar el corazón (o la pelota).','Semana de mimos dobles: aprovechá, que no dura.','Va a reconciliarse con la aspiradora. Bueno, casi.','Un olor nuevo en la vereda puede ser el amor de su vida.','Va a elegir tu almohada como nuevo territorio.','Va a perdonar al gato del vecino. Por ahora.','Una visita inesperada lo va a enamorar a primera vista.','Va a estar más pegote que nunca: no le cierres la puerta.','Venus le sonríe: cualquier caricia vale el doble.','Puede aparecer un rival en el parque. Que gane el más simpático.','Semana de reconciliaciones: hasta con el veterinario.','Va a demostrar su amor trayéndote algo que no pediste.'],
+e:['Energía a pleno a la noche, justo cuando querés dormir.','Ideal para siestas largas y planes cortos.','Las estrellas recomiendan un paseo más largo de lo normal.','Va a estar más curioso que de costumbre: escondé las medias.','Semana tranquila: el sillón lo llama.','Saturno le pide orden: va a defender su rutina.','Marte le da cuerda: prepará juguetes resistentes.','Un día de lluvia lo va a poner filosófico.','Va a tener un ataque de locura a las 7 de la tarde. Clásico.','Ideal para aprender un truco nuevo (si hay premio).','Su batería social está alta: llevalo a ver gente.','Semana de descanso profundo. No es pereza, es estrategia.'],
+c:['No dejes comida en la mesa. Las estrellas lo saben todo.','Un juguete nuevo puede cambiarle la semana.','Dale cinco minutos de atención exclusiva por día.','Probá un paseo por un camino distinto.','Hacele caso cuando te pida salir: sabe algo que vos no.','Una foto suya esta semana va a ser la mejor del año.','Cepillalo: los astros dicen que se viene un cambio de look.','Respetale la siesta. Es sagrada.','Hablale en voz bajita: esta semana está sensible.','Escondele un premio y dejá que lo encuentre.','No lo compares con otras mascotas. Lo sabe.','Esta semana conviene una rutina bien fija.'],
+g:['Un pedacito de zanahoria.','Una galletita crocante.','Un trocito de manzana (sin semillas).','Un premio especial de su marca favorita.','Un hueso para mordisquear.','Mimos detrás de las orejas (no se come, pero vale).','Un juguete con premio adentro.','Un ratito más de paseo.','Su comida de siempre, pero servida con ceremonia.','Un cubito de hielo para jugar.','Una caja de cartón vacía.','Un rayo de sol en su lugar favorito.']};
+
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let photo=null;
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
 
+let pets=LS.get('zp_pets',[]);
+let unlocked=LS.get('zp_unlocked',{});
+let cur=null;          // mascota actual
+let photoImg=null;     // Image de la foto actual
+let cardUrl='';
+
+$('sps').innerHTML=SP.map(([v,l],i)=>`<label class="chip"><input type="radio" name="sp" value="${v}"${i?'':' checked'}>${l}</label>`).join('');
 $('os').innerHTML+=ORD.map(n=>`<option>${n}</option>`).join('');
-$('os').value='Géminis';
 
-function signOf(v){const[y,m,d]=v.split('-').map(Number);const md=m*100+d;let r=S[0];for(const s of S.slice(1))if(md>=s.s)r=s;if(md>=1222)r=S[0];return r}
+function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+$('fd').max=today();
+function signOf(v){const[,m,d]=v.split('-').map(Number);const md=m*100+d;if(md>=1222||md<120)return S[0];let r=S[0];for(const s of S.slice(1))if(md>=s.s)r=s;return r}
 function compat(a,b){
   if(a.el===b.el)return[92,'Son del mismo elemento: se entienden sin hablar.'];
   const k=[a.el,b.el].sort().join('-');
-  const T={'Aire-Fuego':[86,'Fuego y aire: una dupla que se potencia. Ojo con las travesuras en equipo.'],'Agua-Tierra':[85,'Tierra y agua: se cuidan entre los dos. Casa tranquila garantizada.'],'Agua-Fuego':[58,'Agua y fuego: mucho vapor. Se adoran, pero discuten por el lugar del sillón.'],'Fuego-Tierra':[64,'Uno quiere salir y el otro quiere siesta. Toca negociar.'],'Agua-Aire':[61,'Uno vuela y el otro siente. Con paciencia, funciona.'],'Aire-Tierra':[67,'Ritmos distintos, mismo amor por la comida.']};
-  return T[k];
+  return{'Aire-Fuego':[86,'Fuego y aire: una dupla que se potencia. Ojo con las travesuras en equipo.'],'Agua-Tierra':[85,'Tierra y agua: se cuidan entre los dos. Casa tranquila garantizada.'],'Agua-Fuego':[58,'Agua y fuego: mucho vapor. Se adoran, pero discuten por el lugar del sillón.'],'Fuego-Tierra':[64,'Uno quiere salir y el otro quiere siesta. Toca negociar.'],'Agua-Aire':[61,'Uno vuela y el otro siente. Con paciencia, funciona.'],'Aire-Tierra':[67,'Ritmos distintos, mismo amor por la comida.']}[k];
 }
-function weekNo(){const d=new Date();const s=new Date(d.getFullYear(),0,1);return Math.floor((d-s)/604800000)}
-const W={a:['Alguien del barrio le va a robar el corazón (o la pelota).','Semana de mimos dobles: aprovechá, que no dura.','Va a reconciliarse con la aspiradora. Bueno, casi.','Un olor nuevo en la vereda puede ser el amor de su vida.','Va a elegir tu almohada como nuevo territorio.','Le va a perdonar al gato del vecino. Por ahora.'],
-e:['Energía a pleno a la noche, justo cuando querés dormir.','Ideal para siestas largas y planes cortos.','Las estrellas recomiendan un paseo más largo de lo normal.','Va a estar más curioso que de costumbre: escondé las medias.','Semana tranquila: el sillón lo llama.','Saturno le pide orden: va a defender su rutina.'],
-c:['No dejes comida en la mesa. Las estrellas lo saben todo.','Un juguete nuevo puede cambiarle la semana.','Dale cinco minutos de atención exclusiva por día.','Probá un paseo por un camino distinto.','Hacele caso cuando te pida salir: sabe algo que vos no.','Una foto suya esta semana va a ser la mejor del año.']};
+function weekInfo(){const d=new Date();const day=(d.getDay()+6)%7;const mon=new Date(d.getFullYear(),d.getMonth(),d.getDate()-day);const sun=new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+6);const n=Math.floor((mon-new Date(2024,0,1))/604800000);const f=x=>x.getDate()+'/'+(x.getMonth()+1);return{n,txt:'Semana del '+f(mon)+' al '+f(sun)}}
 
-function wrap(c,txt,x,y,mw,lh){const ws=txt.split(' ');let l='';for(const w of ws){const t=l?l+' '+w:w;if(c.measureText(t).width>mw&&l){c.fillText(l,x,y);y+=lh;l=w}else l=t}c.fillText(l,x,y);return y+lh}
-function star(c,x,y,r){c.beginPath();for(let i=0;i<10;i++){const a=Math.PI/5*i-Math.PI/2,rr=i%2?r*.45:r;c.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}c.closePath();c.fill()}
-function paw(c,x,y,r){c.beginPath();c.ellipse(x,y+r*.3,r*.55,r*.45,0,0,7);c.fill();[[-.55,-.3],[-.2,-.6],[.2,-.6],[.55,-.3]].forEach(([a,b])=>{c.beginPath();c.ellipse(x+a*r,y+b*r,r*.18,r*.23,0,0,7);c.fill()})}
-
-async function card(d){
-  try{await document.fonts.ready}catch(e){}
-  const cv=document.createElement('canvas');cv.width=1080;cv.height=1920;const c=cv.getContext('2d');
-  const g=c.createLinearGradient(0,0,0,1920);g.addColorStop(0,'#2a1b3d');g.addColorStop(1,'#4a2752');c.fillStyle=g;c.fillRect(0,0,1080,1920);
-  let seed=d.name.length*97+d.s.s;const rnd=()=>{seed=(seed*9301+49297)%233280;return seed/233280};
-  for(let i=0;i<70;i++){c.fillStyle=`rgba(255,236,200,${.25+rnd()*.6})`;star(c,rnd()*1080,rnd()*1920,3+rnd()*9)}
-  c.strokeStyle='rgba(255,209,102,.55)';c.lineWidth=4;c.strokeRect(50,50,980,1820);
-  c.fillStyle='#ffd166';c.textAlign='center';c.font='600 42px Fredoka';c.fillText('ZODÍACO PELUDO',540,150);
-  const cx=540,cy=520,R=250;
-  c.fillStyle='#ff5d73';c.beginPath();c.arc(cx,cy,R+16,0,7);c.fill();
-  c.save();c.beginPath();c.arc(cx,cy,R,0,7);c.clip();
-  if(photo){const s=Math.max(2*R/photo.width,2*R/photo.height);const w=photo.width*s,h=photo.height*s;c.drawImage(photo,cx-w/2,cy-h/2,w,h)}
-  else{c.fillStyle='#ffe9dc';c.fillRect(cx-R,cy-R,2*R,2*R);c.fillStyle='#2a1b3d';paw(c,cx,cy,170)}
-  c.restore();
-  c.fillStyle='#ffd166';c.beginPath();c.arc(cx+190,cy+190,82,0,7);c.fill();
-  c.fillStyle='#2a1b3d';c.font='700 92px "Segoe UI Symbol","Noto Sans Symbols 2",serif';c.textBaseline='middle';c.fillText(d.s.g+'︎',cx+190,cy+196);c.textBaseline='alphabetic';
-  c.fillStyle='#fff';c.font='700 110px Fredoka';c.fillText(d.name,540,950);
-  c.fillStyle='#ffd166';c.font='600 64px Fredoka';c.fillText(d.s.n+' · '+d.s.el,540,1040);
-  c.font='600 34px Nunito';c.fillStyle='#d9c9ef';c.fillText(d.dt==='a'?'Signo de su día de adopción':'Signo de nacimiento',540,1100);
-  let y=1190;d.s.t.forEach((t,i)=>{const tw=c.measureText(t).width;c.font='800 44px Nunito';const w=c.measureText(t).width+80;c.fillStyle=['#ff5d73','#b8a4ff','#ffd166'][i];c.beginPath();c.roundRect(540-w/2,y-52,w,76,38);c.fill();c.fillStyle='#2a1b3d';c.fillText(t,540,y);y+=100});
-  c.fillStyle='#fff';c.font='italic 600 42px Nunito';y=wrap(c,'“'+d.s[d.sp]+'”',540,y+40,860,58);
-  if(d.cp){c.fillStyle='#ffd166';c.font='800 44px Nunito';c.fillText('Compatibilidad con vos: '+d.cp[0]+'%',540,Math.min(y+50,1760))}
-  c.fillStyle='rgba(255,255,255,.6)';c.font='600 30px Nunito';c.fillText('zenix.com.ar/zodiaco-peludo',540,1830);
-  const url=cv.toDataURL('image/png');$('card').src=url;$('dl').href=url;$('dl').download='zodiaco-'+d.name.toLowerCase().replace(/[^a-z0-9ñáéíóú]+/gi,'-')+'.png';
+/* ---------- Mis mascotas ---------- */
+function renderPets(){
+  $('pets').innerHTML=pets.map(p=>`<button type="button" class="pet${cur&&cur.id===p.id?' on':''}" data-id="${esc(p.id)}">${p.photo?`<img alt="" src="${esc(p.photo)}">`:'<span class="ph">🐾</span>'}${esc(p.name)}</button>`).join('')+`<button type="button" class="pet add" id="addp">+ Nueva mascota</button>`;
+  $('pets').hidden=!pets.length;
 }
+$('pets').addEventListener('click',e=>{
+  const b=e.target.closest('.pet');if(!b)return;
+  if(b.id==='addp'){newPet();return}
+  const p=pets.find(x=>x.id===b.dataset.id);if(p)loadPet(p,true);
+});
+function newPet(){cur=null;photoImg=null;$('f').reset();$('pv').src='data:image/gif;base64,R0lGODlhAQABAAAAACw=';$('del').hidden=true;$('nm').focus();renderPets()}
+function loadPet(p,scroll){
+  cur=p;$('nm').value=p.name;$('fd').value=p.fd;$('os').value=p.os||'';
+  document.querySelector(`[name=sp][value="${p.sp}"]`).checked=true;
+  document.querySelector(`[name=dt][value="${p.dt}"]`).checked=true;
+  $('del').hidden=false;
+  if(p.photo){const im=new Image();im.onload=()=>{photoImg=im;show()};im.src=p.photo;$('pv').src=p.photo}else{photoImg=null;$('pv').src='data:image/gif;base64,R0lGODlhAQABAAAAACw=';show()}
+  renderPets();if(scroll)$('card').scrollIntoView({behavior:'smooth',block:'center'});
+}
+$('del').addEventListener('click',()=>{if(!cur)return;pets=pets.filter(p=>p.id!==cur.id);LS.set('zp_pets',pets);if(pets.length)loadPet(pets[0]);else{newPet();sample()}});
 
-function run(){
-  const name=$('nm').value.trim()||'Tu mascota';const fd=$('fd').value;if(!fd)return;
-  const sp=document.querySelector('[name=sp]:checked').value,dt=document.querySelector('[name=dt]:checked').value;
-  const s=signOf(fd),os=$('os').value,o=os?S.find(x=>x.n===os):null,cp=o?compat(s,o):null;
-  $('sg').textContent=name+' es '+s.n;
-  $('mt').innerHTML=[s.g+'︎ '+s.el,'Rige '+s.pl,dt==='a'?'Por fecha de adopción':'Por fecha de nacimiento'].map(x=>`<span>${esc(x)}</span>`).join('');
-  $('p1').textContent=s.t.join(', ')+'. '+s[sp];
+function resizePhoto(file){return new Promise((ok,ko)=>{const r=new FileReader();r.onerror=ko;r.onload=()=>{const im=new Image();im.onerror=ko;im.onload=()=>{const m=480,s=Math.min(1,m/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.85))};im.src=r.result};r.readAsDataURL(file)})}
+$('ph').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const url=await resizePhoto(f);$('pv').src=url;const im=new Image();im.onload=()=>{photoImg=im};im.src=url}catch(err){$('fnote').textContent='No se pudo leer esa foto. Probá con otra.'}});
+
+$('f').addEventListener('submit',e=>{
+  e.preventDefault();
+  const name=$('nm').value.trim();const fd=$('fd').value;if(!name||!fd)return;
+  const isNew=!cur;
+  const p=cur||{id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)};
+  Object.assign(p,{name,fd,sp:document.querySelector('[name=sp]:checked').value,dt:document.querySelector('[name=dt]:checked').value,os:$('os').value,photo:photoImg?photoImg.src:p.photo||''});
+  if(isNew)pets.push(p);
+  if(!LS.set('zp_pets',pets)){p.photo='';LS.set('zp_pets',pets)}
+  cur=p;$('del').hidden=false;renderPets();show();
+  if(NATIVE&&Android.reminder)Android.reminder(p.name);
+  $('card').scrollIntoView({behavior:'smooth',block:'center'});
+});
+
+/* ---------- Resultado ---------- */
+function data(){
+  const p=cur;const s=signOf(p.fd);const o=p.os?S.find(x=>x.n===p.os):null;
+  return{p,s,o,cp:o?compat(s,o):null};
+}
+function show(){
+  if(!cur)return;
+  const{p,s,o,cp}=data();
+  $('sg').textContent=p.name+' es '+s.n;
+  $('mt').innerHTML=[s.g+'︎ '+s.el,'Rige '+s.pl,p.dt==='a'?'Por fecha de adopción':'Por fecha de nacimiento'].map(x=>`<span>${esc(x)}</span>`).join('');
+  $('p1').textContent=s.t.join(', ')+'. '+s[p.sp];
   $('ma').textContent=s.ma;
   $('cp').innerHTML=cp?`<b>Compatibilidad con vos (${esc(o.n)}): ${cp[0]}%</b><div class="meter"><i style="width:${cp[0]}%"></i></div><p>${esc(cp[1])}</p>`:'';
-  const k=weekNo()+S.indexOf(s);
-  $('wt').textContent='La semana de '+name;
-  $('wk').innerHTML=[['Amor',W.a],['Energía',W.e],['Consejo de las estrellas',W.c]].map(([h,p],i)=>`<div><h3>${h}</h3><p>${esc(p[(k+i*2)%p.length])}</p></div>`).join('');
-  $('mi').textContent=s.mi;$('mo').textContent=s.mo;$('pl').textContent=s.pl[0].toUpperCase()+s.pl.slice(1)+', que le da su forma de ser.';$('el').textContent=ELH[s.el];$('am').textContent=AM[s.el];
-  card({name,sp,dt,s,cp});
+  const w=weekInfo(),i=S.indexOf(s);
+  $('wt').textContent='La semana de '+p.name;$('wd').textContent=w.txt;
+  const pick=(arr,k)=>arr[(w.n*k+i*7+p.name.length)%arr.length];
+  const lucky=((w.n*31+i*17+p.name.length*7)%98)+1;
+  $('wk').innerHTML=[['Amor',pick(W.a,5)],['Energía',pick(W.e,7)],['Consejo de las estrellas',pick(W.c,11)],['Golosina de la suerte',pick(W.g,1)+' Número de la suerte: '+lucky+'.']].map(([h,t])=>`<div><h3>${h}</h3><p>${esc(t)}</p></div>`).join('');
+  $('mi').textContent=s.mi;$('mo').textContent=s.mo;$('po').textContent=s.po;$('tr').textContent=s.tr[0].toUpperCase()+s.tr.slice(1);
+  $('pl').textContent=s.pl[0].toUpperCase()+s.pl.slice(1)+', que marca su forma de ser.';$('el').textContent=ELH[s.el];$('am').textContent=AM[s.el];$('ot').textContent=OT[s.el];
+  lockState();
+  drawCard();
+}
+function isUnlocked(id){if(unlocked[id])return true;try{if(NATIVE&&Android.isUnlocked&&Android.isUnlocked(id)){unlocked[id]=1;LS.set('zp_unlocked',unlocked);return true}}catch(e){}return false}
+function lockState(){$('lk').classList.toggle('locked',!(cur&&isUnlocked(cur.id)))}
+
+/* ---------- Tarjeta ---------- */
+function wrapText(c,txt,x,y,mw,lh){const ws=txt.split(' ');let l='';for(const w of ws){const t=l?l+' '+w:w;if(c.measureText(t).width>mw&&l){c.fillText(l,x,y);y+=lh;l=w}else l=t}c.fillText(l,x,y);return y+lh}
+function star(c,x,y,r){c.beginPath();for(let i=0;i<10;i++){const a=Math.PI/5*i-Math.PI/2,rr=i%2?r*.45:r;c.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}c.closePath();c.fill()}
+function paw(c,x,y,r){c.beginPath();c.ellipse(x,y+r*.3,r*.55,r*.45,0,0,7);c.fill();[[-.55,-.3],[-.2,-.6],[.2,-.6],[.55,-.3]].forEach(([a,b])=>{c.beginPath();c.ellipse(x+a*r,y+b*r,r*.18,r*.23,0,0,7);c.fill()})}
+function pill(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();c.fill()}
+function nightBg(c,W,H,seed){const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#2a1b3d');g.addColorStop(1,'#4a2752');c.fillStyle=g;c.fillRect(0,0,W,H);const rnd=()=>{seed=(seed*9301+49297)%233280;return seed/233280};for(let i=0;i<70;i++){c.fillStyle=`rgba(255,236,200,${.2+rnd()*.6})`;star(c,rnd()*W,rnd()*H,3+rnd()*9)}}
+function avatar(c,cx,cy,R,s){
+  c.fillStyle='#ff5d73';c.beginPath();c.arc(cx,cy,R+16,0,7);c.fill();
+  c.save();c.beginPath();c.arc(cx,cy,R,0,7);c.clip();
+  if(photoImg){const k=Math.max(2*R/photoImg.width,2*R/photoImg.height);const w=photoImg.width*k,h=photoImg.height*k;c.drawImage(photoImg,cx-w/2,cy-h/2,w,h)}
+  else{c.fillStyle='#ffe9dc';c.fillRect(cx-R,cy-R,2*R,2*R);c.fillStyle='#2a1b3d';paw(c,cx,cy,R*.68)}
+  c.restore();
+  const b=R*.33;c.fillStyle='#ffd166';c.beginPath();c.arc(cx+R*.76,cy+R*.76,b,0,7);c.fill();
+  c.fillStyle='#2a1b3d';c.font=`700 ${Math.round(b*1.1)}px "Segoe UI Symbol","Noto Sans Symbols 2","Noto Sans Symbols",serif`;c.textAlign='center';c.textBaseline='middle';c.fillText(s.g+'︎',cx+R*.76,cy+R*.79);c.textBaseline='alphabetic';
+}
+async function drawCard(){
+  const{p,s,cp}=data();
+  try{await document.fonts.ready}catch(e){}
+  const cv=document.createElement('canvas');cv.width=1080;cv.height=1920;const c=cv.getContext('2d');
+  nightBg(c,1080,1920,p.name.length*97+s.s);
+  c.strokeStyle='rgba(255,209,102,.55)';c.lineWidth=4;c.strokeRect(50,50,980,1820);
+  c.textAlign='center';c.fillStyle='#ffd166';c.font='600 42px Fredoka';c.fillText('ZODÍACO PELUDO',540,150);
+  avatar(c,540,520,250,s);
+  c.textAlign='center';c.fillStyle='#fff';c.font='700 110px Fredoka';c.fillText(p.name,540,950);
+  c.fillStyle='#ffd166';c.font='600 64px Fredoka';c.fillText(s.n+' · '+s.el,540,1040);
+  c.font='600 34px Nunito';c.fillStyle='#d9c9ef';c.fillText(p.dt==='a'?'Signo de su día de adopción':'Signo de nacimiento',540,1100);
+  let y=1190;s.t.forEach((t,i)=>{c.font='800 44px Nunito';const w=c.measureText(t).width+80;c.fillStyle=['#ff5d73','#b8a4ff','#ffd166'][i];pill(c,540-w/2,y-52,w,76,38);c.fillStyle='#2a1b3d';c.fillText(t,540,y);y+=100});
+  c.fillStyle='#fff';c.font='italic 600 42px Nunito';y=wrapText(c,'“'+s[p.sp]+'”',540,y+40,860,58);
+  if(cp){c.fillStyle='#ffd166';c.font='800 44px Nunito';c.fillText('Compatibilidad con vos: '+cp[0]+'%',540,Math.min(y+50,1760))}
+  c.fillStyle='rgba(255,255,255,.6)';c.font='600 30px Nunito';c.fillText(NATIVE?'App Zodíaco Peludo':location.host+location.pathname.replace(/index\.html$/,''),540,1830);
+  cardUrl=cv.toDataURL('image/png');$('card').src=cardUrl;
+}
+function fileName(ext){return 'zodiaco-'+(cur?cur.name:'mascota').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-')+'.'+ext}
+function downloadBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+function dataUrlToBlob(u){const[h,b]=u.split(',');const bin=atob(b);const a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return new Blob([a],{type:h.slice(5).split(';')[0]})}
+
+if(NATIVE){$('dl').textContent='Guardar en la galería';$('sh').hidden=false;$('hint').textContent='Se guarda en tu galería, en la carpeta Zodiaco Peludo.'}
+else if(navigator.canShare){try{if(navigator.canShare({files:[new File([new Blob(['x'],{type:'image/png'})],'a.png',{type:'image/png'})]}))$('sh').hidden=false}catch(e){}}
+$('dl').addEventListener('click',()=>{if(!cardUrl)return;if(NATIVE)Android.saveImage(cardUrl,fileName('png'));else downloadBlob(dataUrlToBlob(cardUrl),fileName('png'))});
+$('sh').addEventListener('click',async()=>{if(!cardUrl)return;if(NATIVE){Android.shareImage(cardUrl);return}
+  try{await navigator.share({files:[new File([dataUrlToBlob(cardUrl)],fileName('png'),{type:'image/png'})],text:'Mirá la carta astral de '+cur.name+' en Zodíaco Peludo'})}catch(e){}});
+
+/* ---------- PDF (sin librerías) ---------- */
+function pdfFromJpegs(pages){
+  const enc=new TextEncoder();const parts=[];let len=0;const offs=[];
+  const push=x=>{const b=typeof x==='string'?enc.encode(x):x;parts.push(b);len+=b.length};
+  push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  const n=pages.length;const kids=[];for(let i=0;i<n;i++)kids.push((3+i*3)+' 0 R');
+  const obj=(id,body)=>{offs[id]=len;push(id+' 0 obj\n');if(Array.isArray(body))body.forEach(push);else push(body);push('\nendobj\n')};
+  obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2,`<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${n} >>`);
+  pages.forEach((pg,i)=>{const id=3+i*3;const W=595.28,H=841.89;
+    const cs=`q ${W} 0 0 ${H} 0 0 cm /Im${i} Do Q`;
+    obj(id,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im${i} ${id+2} 0 R >> >> /Contents ${id+1} 0 R >>`);
+    obj(id+1,`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`);
+    obj(id+2,[`<< /Type /XObject /Subtype /Image /Width ${pg.w} /Height ${pg.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${pg.data.length} >>\nstream\n`,pg.data,'\nendstream']);
+  });
+  const total=3+n*3;const xref=len;let x=`xref\n0 ${total}\n0000000000 65535 f \n`;for(let i=1;i<total;i++)x+=String(offs[i]).padStart(10,'0')+' 00000 n \n';
+  push(x+`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+  return new Blob(parts,{type:'application/pdf'});
+}
+function jpeg(cv){const u=cv.toDataURL('image/jpeg',.9);const bin=atob(u.split(',')[1]);const a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return{data:a,w:cv.width,h:cv.height}}
+async function buildPdf(){
+  const{p,s,o,cp}=data();const W=1240,H=1754;
+  try{await document.fonts.ready}catch(e){}
+  // Página 1: portada
+  const a=document.createElement('canvas');a.width=W;a.height=H;let c=a.getContext('2d');
+  nightBg(c,W,H,p.name.length*131+s.s);c.strokeStyle='rgba(255,209,102,.6)';c.lineWidth=4;c.strokeRect(50,50,W-100,H-100);
+  c.textAlign='center';c.fillStyle='#ffd166';c.font='600 44px Fredoka';c.fillText('CARTA ASTRAL COMPLETA',W/2,170);
+  avatar(c,W/2,560,290,s);c.textAlign='center';
+  c.fillStyle='#fff';c.font='700 120px Fredoka';c.fillText(p.name,W/2,1030);
+  c.fillStyle='#ffd166';c.font='600 66px Fredoka';c.fillText(s.n+' · '+s.el+' · '+s.pl.replace(/^la |^el /,''),W/2,1125);
+  c.fillStyle='#d9c9ef';c.font='600 36px Nunito';const[y0,m0,d0]=p.fd.split('-');c.fillText((p.dt==='a'?'Adoptado el ':'Nacido el ')+d0+'/'+m0+'/'+y0,W/2,1190);
+  c.fillStyle='#fff';c.font='italic 600 44px Nunito';wrapText(c,'“'+s[p.sp]+'”',W/2,1320,980,62);
+  c.fillStyle='rgba(255,255,255,.6)';c.font='600 30px Nunito';c.fillText('Zodíaco Peludo · hecho con humor',W/2,H-90);
+  // Página 2: la carta
+  const b=document.createElement('canvas');b.width=W;b.height=H;c=b.getContext('2d');
+  c.fillStyle='#fff8f3';c.fillRect(0,0,W,H);c.fillStyle='#ff5d73';c.fillRect(0,0,W,22);
+  c.textAlign='left';c.fillStyle='#2a1b3d';c.font='700 72px Fredoka';c.fillText('La carta de '+p.name,110,170);
+  let y=250;const sec=(h,t)=>{c.fillStyle='#ff5d73';c.font='800 34px Nunito';c.fillText(h,110,y);y+=50;c.fillStyle='#2a1b3d';c.font='400 33px Nunito';y=wrapText(c,t,110,y,W-220,46)+22};
+  sec('Personalidad',s.t.join(', ')+'.');
+  sec('Manía conocida',s.ma);
+  sec('Su misión en la vida',s.mi);
+  sec('Su superpoder',s.po);
+  sec('Si fuera humano, trabajaría de',s.tr[0].toUpperCase()+s.tr.slice(1));
+  sec('Lo que le molesta de vos',s.mo);
+  sec('Su elemento en casa',ELH[s.el]);
+  sec('Cómo demostrarle amor',AM[s.el]);
+  sec('Con otras mascotas',OT[s.el]);
+  if(cp)sec('Compatibilidad con vos ('+o.n+'): '+cp[0]+'%',cp[1]);
+  c.fillStyle='#6b5a7d';c.font='600 26px Nunito';c.fillText('Puro entretenimiento. Para salud o conducta, consultá a tu veterinario.',110,H-80);
+  return pdfFromJpegs([jpeg(a),jpeg(b)]);
+}
+$('pdf').addEventListener('click',async()=>{
+  const btn=$('pdf');btn.disabled=true;const old=btn.textContent;btn.textContent='Armando el PDF…';
+  try{const blob=await buildPdf();
+    if(NATIVE){const r=new FileReader();r.onload=()=>{Android.savePdf(r.result.split(',')[1],fileName('pdf'))};r.readAsDataURL(blob)}
+    else downloadBlob(blob,fileName('pdf'));
+  }finally{btn.disabled=false;btn.textContent=old}
+});
+
+/* ---------- Pago ---------- */
+const money=n=>'$ '+Number(n).toLocaleString('es-AR');
+if(NATIVE){try{const pr=Android.price&&Android.price();if(pr)$('pr').textContent=pr}catch(e){}}else $('pr').textContent=money(PRECIO_WEB);
+window.zpPrice=pr=>{if(pr)$('pr').textContent=pr};
+window.zpUnlocked=id=>{unlocked[id]=1;LS.set('zp_unlocked',unlocked);$('pm').textContent='';lockState()};
+window.zpPayMsg=t=>{$('pm').textContent=t;$('ub').disabled=false};
+
+$('ub').addEventListener('click',async()=>{
+  if(!cur){$('pm').textContent='Primero cargá a tu mascota.';return}
+  const b=$('ub');b.disabled=true;$('pm').textContent='';
+  if(NATIVE){Android.buy(cur.id);return}
+  try{
+    const r=await fetch(API+'/checkout',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({petId:cur.id,name:cur.name})});
+    const j=await r.json();if(!r.ok||!j.url)throw new Error(j.error||'error');
+    LS.set('zp_orden',{orden:j.orden,petId:cur.id});
+    location.href=j.url;
+  }catch(e){b.disabled=false;$('pm').textContent='No se pudo iniciar el pago. Probá de nuevo en un rato.'}
+});
+
+async function checkReturn(){
+  const q=new URLSearchParams(location.search);const orden=q.get('orden')||q.get('external_reference');if(!orden)return;
+  history.replaceState(null,'',location.pathname);
+  const pend=LS.get('zp_orden',null);
+  const p=pets.find(x=>pend&&x.id===pend.petId);if(p)loadPet(p);
+  $('lk').scrollIntoView({block:'center'});$('pm').textContent='Confirmando el pago…';
+  for(let i=0;i<10;i++){
+    try{const r=await fetch(API+'/orden/'+encodeURIComponent(orden));const j=await r.json();
+      if(j.estado==='pagado'){window.zpUnlocked(j.petId);localStorage.removeItem('zp_orden');return}
+      if(j.estado==='rechazado'){$('pm').textContent='El pago no se aprobó. Podés intentar de nuevo.';return}
+    }catch(e){}
+    await new Promise(r=>setTimeout(r,3000));
+  }
+  $('pm').textContent='Tu pago todavía está en proceso. Volvé a abrir la página en unos minutos.';
 }
 
-$('f').addEventListener('submit',e=>{e.preventDefault();run();$('card').scrollIntoView({behavior:'smooth',block:'center'})});
-$('ph').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{photo=im;$('pv').src=r.result;run()};im.src=r.result};r.readAsDataURL(f)});
-$('ub').addEventListener('click',()=>$('lk').classList.remove('locked'));
-run();
+/* ---------- Inicio ---------- */
+function sample(){
+  $('nm').value='Morena';$('fd').value='2021-04-28';$('os').value='Géminis';
+  cur={id:'ejemplo',name:'Morena',fd:'2021-04-28',sp:'perro',dt:'n',os:'Géminis',photo:''};show();cur=null;
+  $('fnote').textContent='Morena es un ejemplo. Cargá a tu mascota y se guarda en este dispositivo.';
+}
+renderPets();
+if(pets.length)loadPet(pets[pets.length-1]);else sample();
+checkReturn();
 }
 </script>
 </body>

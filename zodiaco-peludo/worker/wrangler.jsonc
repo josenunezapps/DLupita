@@ -1,0 +1,20 @@
+{
+  // Zodíaco Peludo: la app (carpeta public/) + la API de pagos (/api/*) en un solo Worker.
+  "name": "zodiaco-peludo",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "..",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    // Creala con: npx wrangler d1 create zodiaco-peludo  y pegá acá el database_id
+    { "binding": "DB", "database_name": "zodiaco-peludo", "database_id": "PEGAR_DATABASE_ID" }
+  ],
+  "vars": { "PRECIO": "2500" },
+  // Si querés subdominio propio, descomentá y ajustá:
+  // "routes": [ { "pattern": "zodiaco.zenix.com.ar", "custom_domain": true } ],
+  "workers_dev": true,
+  "observability": { "enabled": true }
+}
