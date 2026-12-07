@@ -16,6 +16,8 @@
 // Dueño:      PUT  /api/settings · GET/POST /api/staff · DELETE /api/staff/:id · POST /api/password
 // Páginas:    GET /t/:token y /u/:slug[/:ref] → la app con vista previa para WhatsApp
 
+import { feriaApi } from './feria.js';
+
 const SESSION_DAYS = 60;
 const EVENTS_DAYS = 180;
 const UNDO_MIN = 10;
@@ -359,6 +361,8 @@ function cors(request) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith('/feria-api/')) return feriaApi(request, env, url);
+    if (url.pathname === '/feria') return Response.redirect(url.origin + '/feria/', 301);
     if (url.pathname.startsWith('/api/')) {
       const h = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', ...cors(request) };
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: h });

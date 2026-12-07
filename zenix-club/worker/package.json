@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "deploy": "wrangler deploy",
-    "test": "node --no-warnings test/api.test.mjs",
+    "test": "node --no-warnings test/api.test.mjs && node --no-warnings test/feria.test.mjs",
     "new-club": "node scripts/new-club.mjs"
   }
 }
