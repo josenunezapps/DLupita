@@ -3,7 +3,7 @@
 (function lupitaClub() {
   const TK = 'lupita-club', RK = 'lupita-ref';
   const ls = { get: k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} } };
-  const STORE = (API || location.origin) + (API ? '/' : location.pathname.replace(/\/panel\/?$/, '/'));
+  const STORE = location.origin + API + '/';   // la web de Doña Lupita (links de tarjeta e invitación)
   const cfg = () => ({ enabled: true, goal: 8, reward: 'Una pizza muzzarella de regalo', minOrder: 0, refBonus: 1, ...(data.settings.club || {}) });
   const on = () => cfg().enabled !== false;
   let card = null, useReward = false;

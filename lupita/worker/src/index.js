@@ -340,7 +340,10 @@ export default {
     // La app.html es solo el panel: a los clientes se los manda a la web.
     if (path === '/app.html') return Response.redirect(url.origin + prefix + '/panel/', 302);
     if (path.endsWith('/')) path += 'index.html';
-    const r = await asset(path);
+    // direcciones sin .html (zenix.com.ar/dl-vista-7q4m/productos) → productos.html
+    else if (!/\.[a-z0-9]+$/i.test(path)) path += '.html';
+    let r = await asset(path);
+    if (r.status === 404 && /\.html$/.test(path)) return Response.redirect(url.origin + prefix + '/' + url.search, 302);
     // páginas y scripts: siempre la última versión (las fotos sí se guardan en caché)
     if (/\.(html|js|css)$/.test(path) && r.ok) { const h = new Headers(r.headers); h.set('Cache-Control', 'no-cache'); return new Response(r.body, { status: r.status, headers: h }); }
     return r;
