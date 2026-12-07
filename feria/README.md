@@ -18,6 +18,7 @@ Configurar un servicio Node/Docker con directorio raíz `feria` y almacenamiento
 - HOST=0.0.0.0
 - DATA_DIR=/app/data
 - PORT (inyectado por el proveedor o 3000)
+- TRUST_PROXY=1 si el servicio está detrás de un proxy (Railway, Cloudflare): usa la IP real del cliente para los límites de intentos. Sin esto, todos los visitantes comparten el mismo límite.
 - PUBLIC_ORIGIN=https://dominio-real-del-servicio (sin barra final)
 - COOKIE_SECURE=1
 - ADMIN_EMAIL y ADMIN_PASSWORD como variables privadas para el primer arranque. Retirar la contraseña de bootstrap tras crear la cuenta.
@@ -30,7 +31,8 @@ GitHub Pages y otros hostings exclusivamente estáticos no ejecutan el servidor 
 
 - Directorio de puestos y catálogo público, búsqueda, categorías y carrito multivendedor.
 - Pedidos por puesto con control transaccional de stock y restitución al cancelar.
-- Seguimiento de pedido por código y teléfono.
+- Seguimiento de pedido por código y teléfono (tolera formatos distintos: espacios, guiones, +54).
+- Las fotos se sirven por /api/img/ID con caché, no dentro del catálogo, para que la lista de productos cargue rápido.
 - Panel vendedor: productos, fotos, stock, movimientos, estados de pedidos, configuración de tienda, contraseña, exportación CSV de inventario y pedidos.
 - Administración general: crear, editar, activar/desactivar puestos, restablecer credenciales y consultar estadísticas agregadas.
 - Contraseñas scrypt, cookies HttpOnly, sesiones almacenadas como hash, controles de acceso por puesto, límites básicos de solicitudes y validación del origen.
