@@ -1,0 +1,32 @@
+name: Publicar Doña Lupita en Cloudflare
+
+on:
+  push:
+    branches: [main]
+    paths: ['lupita/**', '.github/workflows/deploy-lupita.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-lupita
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Revisar token de Cloudflare
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Falta el secreto CLOUDFLARE_API_TOKEN en Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+      - name: Publicar Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          workingDirectory: lupita/worker
+          wranglerVersion: '4.168.0'
+          command: deploy

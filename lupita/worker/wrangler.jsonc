@@ -1,0 +1,22 @@
+{
+  // Doña Lupita (demo para la pizzería): la web (carpeta lupita/) + la API (/api/*) + el panel, en un solo Worker.
+  "name": "lupita-demo",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "..",
+    "binding": "ASSETS",
+    "not_found_handling": "none",
+    "html_handling": "none",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "lupita", "database_id": "b16df857-2e34-42f3-ba7b-3fd938d5010f" }
+  ],
+  "routes": [
+    { "pattern": "zenix.com.ar/dl-vista-7q4m*", "zone_name": "zenix.com.ar" },
+    { "pattern": "www.zenix.com.ar/dl-vista-7q4m*", "zone_name": "zenix.com.ar" }
+  ],
+  "workers_dev": true,
+  "observability": { "enabled": true }
+}
