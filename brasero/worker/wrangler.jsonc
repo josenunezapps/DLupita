@@ -15,5 +15,7 @@
     { "pattern": "demo-burger.zenix.com.ar", "custom_domain": true }
   ],
   "workers_dev": true,
+  // TEMPORAL: panel de la demo sin contraseña. Para volver a pedirla, borrar esta línea (o poner "0") y publicar.
+  "vars": { "OPEN_PANEL": "1" },
   "observability": { "enabled": true }
 }

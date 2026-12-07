@@ -67,7 +67,7 @@ async function catalog(env, admin) {
     env.DB.prepare(`SELECT id, data, active FROM products ${admin ? '' : 'WHERE active = 1'} ORDER BY position, id`).all(),
     env.DB.prepare('SELECT data FROM settings WHERE id = 1').first(),
   ]);
-  return { products: rows.results.map(r => ({ ...JSON.parse(r.data), id: r.id, active: !!r.active })), settings: s ? JSON.parse(s.data) : {} };
+  return { products: rows.results.map(r => ({ ...JSON.parse(r.data), id: r.id, active: !!r.active })), settings: s ? JSON.parse(s.data) : {}, openPanel: env.OPEN_PANEL === '1' };
 }
 
 function cleanProduct(p) {
@@ -177,7 +177,8 @@ async function api(req, env, url) {
     if (n >= MAX_ATTEMPTS) fail(429, 'Demasiados intentos. Probá de nuevo en 15 minutos.');
     const { password } = await body(req);
     const auth = await env.DB.prepare('SELECT salt, hash FROM auth WHERE id = 1').first();
-    if (!auth || !same(await hashPassword(String(password || ''), unb64(auth.salt)), auth.hash)) {
+    // OPEN_PANEL=1 (wrangler.jsonc): panel de la demo sin contraseña, solo temporal
+    if (env.OPEN_PANEL !== '1' && (!auth || !same(await hashPassword(String(password || ''), unb64(auth.salt)), auth.hash))) {
       await env.DB.batch([env.DB.prepare('INSERT INTO attempts (ip, at) VALUES (?, ?)').bind(ip, now()), env.DB.prepare('DELETE FROM attempts WHERE at < ?').bind(since)]);
       fail(401, 'Contraseña incorrecta.');
     }
@@ -286,6 +287,7 @@ async function api(req, env, url) {
   }
 
   if (m === 'POST' && path === 'admin/password') {
+    if (env.OPEN_PANEL === '1') fail(403, 'Con el panel abierto no se puede cambiar la contraseña.');
     const { current, next } = await body(req);
     const auth = await env.DB.prepare('SELECT salt, hash FROM auth WHERE id = 1').first();
     if (!same(await hashPassword(String(current || ''), unb64(auth.salt)), auth.hash)) fail(401, 'La contraseña actual no es correcta.');
