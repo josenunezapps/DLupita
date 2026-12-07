@@ -276,8 +276,9 @@
     } catch { if (!data) document.getElementById('variety-products') && (document.getElementById('variety-products').innerHTML = '<p>No pudimos cargar la carta. Revisá tu conexión y volvé a intentar.</p>'); }
   }
   function paint() { count(); window.renderCategories(); window.renderVarieties(); window.renderCart(); clubBox(); }
-  function visit() { try { if (sessionStorage.getItem('lupita-visit')) return; sessionStorage.setItem('lupita-visit', '1'); fetch(API + 'visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page: 'tienda', me: ls.get('lupita-yo') === '1' }), keepalive: true }).catch(() => {}); } catch {} }
-  try { const q = new URLSearchParams(location.search); if (q.get('yo') === '1') { ls.set('lupita-yo', '1'); q.delete('yo'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } } catch {}
+  // visitas: una por página por sesión; ?de=nico deja una etiqueta para saber quién entró (queda guardada en su celular)
+  function visit() { try { const pg = (location.pathname.split('/').pop() || 'index.html').replace(/\.html$/, '') || 'index'; const k = 'lupita-visit-' + pg; if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); fetch(API + 'visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page: 'tienda', path: pg + (location.search.includes('c=') ? ' · ' + (new URLSearchParams(location.search).get('c') || '') : ''), tag: ls.get('lupita-de') || undefined, me: ls.get('lupita-yo') === '1' }), keepalive: true }).catch(() => {}); } catch {} }
+  try { const q = new URLSearchParams(location.search); if (/^[a-z0-9-]{1,30}$/i.test(q.get('de') || '')) { ls.set('lupita-de', q.get('de').toLowerCase()); q.delete('de'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } if (q.get('yo') === '1') { ls.set('lupita-yo', '1'); q.delete('yo'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } } catch {}
   async function start() {
     setupForm(); paint(); visit();
     await load(); paint();

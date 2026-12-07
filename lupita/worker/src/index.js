@@ -125,10 +125,25 @@ async function api(req, env, url) {
     const browser = /Instagram/i.test(ua) ? 'Instagram' : /FBAN|FBAV/i.test(ua) ? 'Facebook' : /WhatsApp/i.test(ua) ? 'WhatsApp' : /Edg\//i.test(ua) ? 'Edge' : /SamsungBrowser/i.test(ua) ? 'Samsung' : /Chrome|CriOS/i.test(ua) ? 'Chrome' : /Firefox|FxiOS/i.test(ua) ? 'Firefox' : /Safari/i.test(ua) ? 'Safari' : 'Otro';
     const cf = req.cf || {};
     await env.DB.batch([
-      env.DB.prepare('INSERT INTO visits (at, page, mine, city, region, country, device, browser) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(now(), page, v.me ? 1 : 0, str(cf.city, 60), str(cf.region, 60), str(cf.country, 4), device, browser),
+      env.DB.prepare('INSERT INTO visits (at, page, mine, city, region, country, device, browser, tag, path) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(now(), page, v.me ? 1 : 0, str(cf.city, 60), str(cf.region, 60), str(cf.country, 4), device, browser, /^[a-z0-9-]{1,30}$/.test(String(v.tag || '')) ? v.tag : null, str(v.path, 80) || null),
       env.DB.prepare('DELETE FROM visits WHERE at < ?').bind(now() - ORDER_DAYS * 86400000),
     ]);
     return json(req, { ok: true });
+  }
+
+  // Registro privado de visitas para José: /api/visitas?k=<clave> (la clave está en la tabla meta, no en el código).
+  if (m === 'GET' && path === 'visitas') {
+    const k = url.searchParams.get('k') || '';
+    const row = await env.DB.prepare("SELECT v FROM meta WHERE k = 'visitas_clave'").first();
+    if (!row || !k || !same(k, row.v)) fail(404, 'No encontrado.');
+    const rows = (await env.DB.prepare('SELECT * FROM visits ORDER BY at DESC LIMIT 300').all()).results;
+    const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const fecha = t => new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Ushuaia', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(t));
+    const quien = r => r.mine ? 'Vos' : r.tag ? r.tag.charAt(0).toUpperCase() + r.tag.slice(1) : 'Otra persona';
+    const otros = rows.filter(r => !r.mine), tags = [...new Set(otros.map(r => r.tag).filter(Boolean))];
+    const resumen = tags.map(t => { const l = otros.filter(r => r.tag === t); return `<li><b>${esc(quien(l[0]))}</b>: ${l.length} ${l.length === 1 ? 'página vista' : 'páginas vistas'} · última vez ${esc(fecha(l[0].at))}${l.some(r => r.page === 'panel') ? ' · <b>entró al panel</b>' : ''}</li>`; }).join('');
+    const html = `<!doctype html><html lang="es-AR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Visitas · Doña Lupita</title><style>body{margin:0;background:#17130f;color:#faf6ef;font:15px/1.5 system-ui,sans-serif;padding:18px}h1{font-size:22px;margin:0 0 4px}p.s{color:#bfae98;margin:0 0 16px}ul{padding-left:18px}.r{border-bottom:1px solid #ffffff18;padding:9px 0}.r b{color:#f0cf9c}.r small{display:block;color:#a99a88}.me{opacity:.45}</style></head><body><h1>Visitas a la demo</h1><p class="s">Web y panel de Doña Lupita · últimas 300 · se borran a los 90 días</p>${resumen ? `<ul>${resumen}</ul>` : '<p>Todavía no entró nadie con un link personalizado.</p>'}<p class="s">${otros.length} visitas de otras personas · ${rows.length - otros.length} tuyas</p>${rows.map(r => `<div class="r ${r.mine ? 'me' : ''}"><b>${esc(quien(r))}</b> · ${esc(fecha(r.at))} · ${r.page === 'panel' ? '🔐 Panel' : '🌐 ' + esc(r.path || 'Web')}<small>${esc([r.device, r.browser, r.city].filter(Boolean).join(' · '))}</small></div>`).join('')}</body></html>`;
+    return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
   }
 
   if (m === 'POST' && path === 'order') {
