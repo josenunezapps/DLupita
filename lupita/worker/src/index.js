@@ -1,7 +1,8 @@
 // Doña Lupita · tienda (la web de siempre) + API + panel en un solo Cloudflare Worker con D1.
 // Assets: la carpeta lupita/. Binding D1: DB → base "lupita" (propia, aislada del resto).
-// Responde bajo zenix.com.ar/dl-vista-7q4m/ (se quita el prefijo) y en workers.dev.
-// Panel: /panel/ (app.html abierta en #admin, copia del panel de Brasero).
+// Responde bajo zenix.com.ar/dlupita/ (se quita el prefijo) y en workers.dev.
+// Panel: /dlupita/admin/ (app.html abierta en #admin, copia del panel de Brasero).
+// La dirección vieja zenix.com.ar/dl-vista-7q4m/... redirige a /dlupita/... (con sus ?de= y ?club=).
 //
 // Públicas:  GET  /api/catalog            productos activos + datos del negocio
 //            GET  /api/img/:key           foto subida desde el panel (caché larga)
@@ -28,7 +29,7 @@ const MAX_ATTEMPTS = 8;           // intentos fallidos por IP cada 15 minutos
 const MAX_IMAGE = 1_500_000;      // bytes
 const ORDER_DAYS = 90;            // los pedidos se borran solos después de estos días (privacidad)
 const MAX_ORDERS = 12;            // pedidos por IP cada 15 minutos
-const PREFIX = '/dl-vista-7q4m';
+const PREFIX = '/dlupita', OLD_PREFIX = '/dl-vista-7q4m';
 const ALLOWED_ORIGINS = [/^https:\/\/(www\.)?zenix\.com\.ar$/, /^https:\/\/josenunezapps\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/, /^https:\/\/[a-z0-9-]+\.workers\.dev$/];
 
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
@@ -324,7 +325,12 @@ async function api(req, env, url) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
-    // Bajo zenix.com.ar/dl-vista-7q4m/ se quita el prefijo y se atiende igual que en la raíz.
+    // Dirección vieja → nueva, conservando la página y los parámetros (?de=nico, ?club=...).
+    if (url.pathname === OLD_PREFIX || url.pathname.startsWith(OLD_PREFIX + '/')) {
+      const rest = url.pathname.slice(OLD_PREFIX.length).replace(/^\/panel(\/|$)/, '/admin/') || '/';
+      return Response.redirect(url.origin + PREFIX + rest + url.search + url.hash, 301);
+    }
+    // Bajo zenix.com.ar/dlupita/ se quita el prefijo y se atiende igual que en la raíz.
     let prefix = '', path = url.pathname;
     if (path === PREFIX) return Response.redirect(url.origin + PREFIX + '/' + url.search + url.hash, 301);
     if (path.startsWith(PREFIX + '/')) { prefix = PREFIX; path = path.slice(PREFIX.length) || '/'; url.pathname = path; }
@@ -338,9 +344,9 @@ export default {
       }
     }
     const asset = (p, init) => env.ASSETS.fetch(new Request(url.origin + p + url.search, init || req));
-    // /panel/: app.html (el panel de Brasero) abierta en #admin, con su propio manifiesto para instalarla como app.
-    if (path === '/panel') return Response.redirect(url.origin + prefix + '/panel/' + url.search + url.hash, 301);
-    if (path === '/panel/' || path === '/panel/index.html') {
+    // /admin/: app.html (el panel de Brasero) abierta en #admin, con su propio manifiesto para instalarla como app.
+    if (path === '/admin' || path === '/panel' || path === '/panel/') return Response.redirect(url.origin + prefix + '/admin/' + url.search + url.hash, 301);
+    if (path === '/admin/' || path === '/admin/index.html') {
       const page = await asset('/app.html', { headers: req.headers });
       let html = await page.text();
       html = html.replace('<head>', `<head><base href="${prefix}/"><script>if(location.hash!=='#admin')history.replaceState(null,'',location.pathname+location.search+'#admin')</script>`)
@@ -353,9 +359,9 @@ export default {
       return new Response(txt, { headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'no-cache' } });
     }
     // La app.html es solo el panel: a los clientes se los manda a la web.
-    if (path === '/app.html') return Response.redirect(url.origin + prefix + '/panel/', 302);
+    if (path === '/app.html') return Response.redirect(url.origin + prefix + '/admin/', 302);
     if (path.endsWith('/')) path += 'index.html';
-    // direcciones sin .html (zenix.com.ar/dl-vista-7q4m/productos) → productos.html
+    // direcciones sin .html (zenix.com.ar/dlupita/productos) → productos.html
     else if (!/\.[a-z0-9]+$/i.test(path)) path += '.html';
     let r = await asset(path);
     if (r.status === 404 && /\.html$/.test(path)) return Response.redirect(url.origin + prefix + '/' + url.search, 302);

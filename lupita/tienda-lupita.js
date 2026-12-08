@@ -6,7 +6,7 @@
    - el club de clientes: tarjeta de sellos, premio y link para invitar. */
 (function () {
   'use strict';
-  const BASE = new URL('.', document.currentScript.src).href;          // .../dl-vista-7q4m/
+  const BASE = new URL('.', document.currentScript.src).href;          // .../dlupita/
   const API = BASE + 'api/';
   const CART = 'lupita-cart-v2', TK = 'lupita-club', RK = 'lupita-ref', CACHE = 'lupita-catalog';
   const SLUG = { 'Pizzas': 'pizzas', 'Empanadas': 'empanadas', 'Minutas': 'minutas', 'Menú': 'menu', 'Bebidas': 'bebidas' };

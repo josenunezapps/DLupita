@@ -14,6 +14,9 @@
     { "binding": "DB", "database_name": "lupita", "database_id": "b16df857-2e34-42f3-ba7b-3fd938d5010f" }
   ],
   "routes": [
+    { "pattern": "zenix.com.ar/dlupita*", "zone_name": "zenix.com.ar" },
+    { "pattern": "www.zenix.com.ar/dlupita*", "zone_name": "zenix.com.ar" },
+    // dirección vieja: redirige a /dlupita
     { "pattern": "zenix.com.ar/dl-vista-7q4m*", "zone_name": "zenix.com.ar" },
     { "pattern": "www.zenix.com.ar/dl-vista-7q4m*", "zone_name": "zenix.com.ar" }
   ],
