@@ -310,5 +310,12 @@
     await loadCard(); chip(); clubBox();
     if (openCardOnLoad) openCard();
   }
+  // Al volver atrás, el navegador restaura la portada desde su memoria con el video en pausa: lo vuelve a arrancar.
+  addEventListener('pageshow', ev => {
+    const v = document.querySelector('main.full video'); if (!v) return;
+    const go = () => { v.muted = true; const p = v.play(); if (p && p.catch) p.catch(() => {}); };
+    if (ev.persisted || v.paused) { go(); setTimeout(() => { if (v.paused) { v.load(); go(); } }, 600); }
+    if (ev.persisted) { count(); load().then(paint); }
+  });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(start, 0)); else start();
 })();
