@@ -268,7 +268,7 @@ async function api(req, env, url) {
     const row = r => ({ ...r, items: JSON.parse(r.items) });
     const [pending, done] = await Promise.all([
       env.DB.prepare("SELECT * FROM orders WHERE status IN ('pendiente', 'confirmado') ORDER BY created").all(),
-      env.DB.prepare("SELECT * FROM orders WHERE status IN ('entregado', 'cancelado') ORDER BY done_at DESC LIMIT 60").all(),
+      env.DB.prepare("SELECT * FROM orders WHERE status IN ('entregado', 'cancelado') ORDER BY done_at DESC LIMIT 500").all(),
     ]);
     // datos del club de cada cliente (sellos y link de su tarjeta) para el panel y el mensaje de confirmación
     const all = [...pending.results, ...done.results], ids = [...new Set(all.map(o => o.club_cid).filter(Boolean))];
