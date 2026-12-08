@@ -374,7 +374,8 @@ export default {
     let r = await asset(path);
     if (r.status === 404 && /\.html$/.test(path)) return Response.redirect(url.origin + prefix + '/' + url.search, 302);
     // páginas y scripts: siempre la última versión (las fotos sí se guardan en caché)
-    if (/\.(html|js|css)$/.test(path) && r.ok) { const h = new Headers(r.headers); h.set('Cache-Control', 'no-cache'); return new Response(r.body, { status: r.status, headers: h }); }
+    if (/\.(html|js|css)$/.test(path) && r.ok) { const h = new Headers(r.headers); h.set('Cache-Control', path === '/index.html' ? 'no-store' : 'no-cache');   // portada sin caché de ida y vuelta (el video quedaba congelado)
+ return new Response(r.body, { status: r.status, headers: h }); }
     return r;
   },
 };

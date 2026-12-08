@@ -313,9 +313,19 @@
   // Al volver atrás, el navegador restaura la portada desde su memoria con el video en pausa: lo vuelve a arrancar.
   addEventListener('pageshow', ev => {
     const v = document.querySelector('main.full video'); if (!v) return;
+    // Chrome en Android a veces deja el video congelado aunque se le dé play: en la portada, volver = recargar.
+    if (ev.persisted) { location.reload(); return; }
     const go = () => { v.muted = true; const p = v.play(); if (p && p.catch) p.catch(() => {}); };
     if (ev.persisted || v.paused) { go(); setTimeout(() => { if (v.paused) { v.load(); go(); } }, 600); }
     if (ev.persisted) { count(); load().then(paint); }
   });
+  (function watchVideo() {
+    const v = document.querySelector('main.full video'); if (!v) return;
+    let last = -1, tries = 0;
+    const kick = () => { v.muted = true; const p = v.play(); if (p && p.catch) p.catch(() => {}); };
+    setInterval(() => { if (document.hidden) return; if (v.currentTime === last && tries < 3) { tries++; if (tries === 2) v.load(); kick(); } else if (v.currentTime !== last) tries = 0; last = v.currentTime; }, 1500);
+    ['touchstart', 'click'].forEach(e => addEventListener(e, kick, { passive: true }));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); });
+  })();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(start, 0)); else start();
 })();
