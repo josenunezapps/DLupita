@@ -82,7 +82,7 @@ function cleanProduct(p) {
   const category = str(p.category, 40) || 'Pizzas';
   const variants = (Array.isArray(p.variants) ? p.variants : []).slice(0, 10).map(v => ({ name: str(v?.name, 50), price: Math.round(Number(v?.price)) }));
   if (!variants.length || variants.some(v => !v.name || !Number.isSafeInteger(v.price) || v.price <= 0 || v.price > 100000000)) fail(400, 'Revisá los nombres y precios de las variantes.');
-  return { id, name, category, description: str(p.description, 700), image: String(p.image || ''), active: p.active !== false, demo: !!p.demo, variants };
+  return { id, name, category, description: str(p.description, 700), image: String(p.image || ''), active: p.active !== false, demo: !!p.demo, soldOut: !!p.soldOut, variants };
 }
 
 async function saveImage(env, id, image) {
@@ -165,6 +165,7 @@ async function api(req, env, url) {
       const p = products.find(p => p.id === w?.id), v = p?.variants.find(v => v.name === w?.variant);
       const qty = Math.round(Number(w?.qty));
       if (!p || !v) fail(409, 'Un producto de tu pedido cambió o ya no está disponible. Revisá el carrito.');
+      if (p.soldOut) fail(409, `${p.name} se quedó sin stock. Sacalo del carrito para seguir.`);
       if (!(qty >= 1 && qty <= 50)) fail(400, 'Revisá las cantidades.');
       return { id: p.id, name: p.name, variant: v.name, price: v.price, qty, demo: !!p.demo };
     });

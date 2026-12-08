@@ -41,7 +41,7 @@
   // completa nombre y precio con la carta actual; descarta lo que ya no existe
   function lines() {
     if (!data) return readCart().map(x => ({ ...x, name: x.name || x.id, price: 0 }));
-    return readCart().flatMap(x => { const p = byId(x.id); if (!p) return []; const v = p.variants.find(v => v.name === x.variant) || (!x.variant && p.variants[0]); return v ? [{ id: p.id, variant: v.name, qty: x.qty, name: p.name, category: p.category, price: v.price, image: p.image, demo: p.demo }] : []; });
+    return readCart().flatMap(x => { const p = byId(x.id); if (!p) return []; const v = p.variants.find(v => v.name === x.variant) || (!x.variant && p.variants[0]); return v ? [{ id: p.id, variant: v.name, qty: x.qty, name: p.name, category: p.category, price: v.price, image: p.image, demo: p.demo, soldOut: !!p.soldOut }] : []; });
   }
   const subtotal = () => lines().reduce((a, x) => a + x.price * x.qty, 0);
   function count() { const n = readCart().reduce((a, x) => a + x.qty, 0); document.querySelectorAll('.cartcount').forEach(el => el.textContent = String(n)); }
@@ -105,7 +105,7 @@
   const closeDialog = () => document.getElementById('lp-dialog')?.close();
 
   // ---------- carta ----------
-  const priceHtml = p => p.variants?.length ? `<span class="lp-price">${p.variants.length > 1 ? 'Desde ' : ''}${money(Math.min(...p.variants.map(v => v.price)))}${p.demo ? '<small>Precio de ejemplo</small>' : ''}</span>` : '';
+  const priceHtml = p => p.soldOut ? '<span class="lp-price" style="color:#ffb48a">Sin stock por ahora</span>' : p.variants?.length ? `<span class="lp-price">${p.variants.length > 1 ? 'Desde ' : ''}${money(Math.min(...p.variants.map(v => v.price)))}${p.demo ? '<small>Precio de ejemplo</small>' : ''}</span>` : '';
   window.renderVarieties = function () {
     const el = document.getElementById('variety-products'); if (!el) return;
     let raw = document.querySelector('[data-category]')?.getAttribute('data-category') || '';
@@ -114,7 +114,7 @@
     if (!data) { el.innerHTML = '<p style="opacity:.7">Cargando la carta…</p>'; return; }
     const list = products().filter(p => slug(p.category) === catId || p.category === catId);
     if (raw && !SLUG[Object.keys(SLUG).find(k => SLUG[k] === catId)] && list[0]) { const h = document.querySelector('main h1'); if (h) h.textContent = list[0].category + '.'; document.title = list[0].category + ' | Doña Lupita'; }
-    el.innerHTML = list.map(p => `<article class="product variety-card"><img loading="lazy" decoding="async" src="${e(pic(p.image))}" alt="${e(p.name)}" onerror="this.onerror=null;this.src='assets/pizza_compartir.webp'"><div class="card-bottom" style="padding-left:7px!important;padding-right:11px!important"><div class="card-text" style="padding-left:0!important;margin-left:0!important"><h2>${e(p.name)}</h2><p>${e(p.description)}</p>${priceHtml(p)}</div><button type="button" class="add-plus" style="background:transparent!important;color:#fff!important;border:1px solid rgba(255,255,255,.82)!important;box-shadow:none!important;width:36px!important;height:36px!important;min-width:36px!important;max-width:36px!important;min-height:36px!important;padding:0!important" aria-label="Agregar ${e(p.name)} al carrito" onclick="add('${e(p.id)}')"><span aria-hidden="true">+</span></button></div></article>`).join('') || '<p style="opacity:.7">Por ahora no hay productos en esta categoría.</p>';
+    el.innerHTML = list.map(p => `<article class="product variety-card"><img loading="lazy" decoding="async" src="${e(pic(p.image))}" alt="${e(p.name)}" onerror="this.onerror=null;this.src='assets/pizza_compartir.webp'"><div class="card-bottom" style="padding-left:7px!important;padding-right:11px!important"><div class="card-text" style="padding-left:0!important;margin-left:0!important"><h2>${e(p.name)}</h2><p>${e(p.description)}</p>${priceHtml(p)}</div><button type="button" class="add-plus" ${p.soldOut ? 'disabled aria-disabled="true"' : ''} style="${p.soldOut ? 'opacity:.35;' : ''}background:transparent!important;color:#fff!important;border:1px solid rgba(255,255,255,.82)!important;box-shadow:none!important;width:36px!important;height:36px!important;min-width:36px!important;max-width:36px!important;min-height:36px!important;padding:0!important" aria-label="Agregar ${e(p.name)} al carrito" onclick="add('${e(p.id)}')"><span aria-hidden="true">+</span></button></div></article>`).join('') || '<p style="opacity:.7">Por ahora no hay productos en esta categoría.</p>';
     document.querySelectorAll('.catalog-note').forEach(n => n.textContent = 'Los precios son de ejemplo y el local los confirma al recibir tu pedido. Las fotografías son ilustrativas.');
     document.querySelectorAll('.menu-source').forEach(n => n.remove());
   };
@@ -134,6 +134,7 @@
   let pick = null;
   window.add = function (id) {
     const p = byId(id); if (!p) { toast('Ese producto ya no está disponible.'); return; }
+    if (p.soldOut) { toast(p.name + ' está sin stock por ahora.'); return; }
     if (p.variants.length === 1) { addLine(p, p.variants[0]); return; }
     pick = { p, i: 0, q: 1 }; drawPick();
   };
@@ -157,7 +158,7 @@
     const L = lines(), btn = document.getElementById('consultar');
     if (btn) btn.disabled = !L.length;
     if (!L.length) { el.innerHTML = '<p>Tu carrito está vacío. <a class="textlink" href="productos.html">Elegí una categoría para comenzar →</a></p>'; totals(); return; }
-    el.innerHTML = L.map((x, i) => `<div class="cartitem"><span><strong>${e(x.name)}</strong><small>${e(x.category || '')}${x.variant ? ' · ' + e(x.variant) : ''}${x.price ? ' · ' + money(x.price) : ''}</small></span><span class="lp-right"><span class="qty"><button type="button" aria-label="Quitar uno de ${e(x.name)}" onclick="change(${i},-1)">−</button><b>${x.qty}</b><button type="button" aria-label="Agregar uno de ${e(x.name)}" onclick="change(${i},1)">+</button></span>${x.price ? `<span class="lp-line">${money(x.price * x.qty)}</span>` : ''}</span></div>`).join('');
+    el.innerHTML = L.map((x, i) => `<div class="cartitem"><span><strong>${e(x.name)}</strong><small>${e(x.category || '')}${x.variant ? ' · ' + e(x.variant) : ''}${x.price ? ' · ' + money(x.price) : ''}</small>${x.soldOut ? '<small style="color:#b3401f;font-weight:700">⛔ Sin stock: sacalo para poder enviar el pedido</small>' : ''}</span><span class="lp-right"><span class="qty"><button type="button" aria-label="Quitar uno de ${e(x.name)}" onclick="change(${i},-1)">−</button><b>${x.qty}</b><button type="button" aria-label="Agregar uno de ${e(x.name)}" onclick="change(${i},1)">+</button></span>${x.price ? `<span class="lp-line">${money(x.price * x.qty)}</span>` : ''}</span></div>`).join('');
     totals();
   };
   const mode = () => document.getElementById('order-mode')?.value === 'delivery' ? 'Delivery' : 'Retiro';
