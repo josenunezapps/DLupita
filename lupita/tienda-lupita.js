@@ -58,6 +58,10 @@
   css.textContent = `
   .lp-price{display:block;margin-top:7px;font:600 15px/1.2 'DM Sans',Arial,sans-serif;color:#f0cf9c;letter-spacing:.01em}
   .lp-price small{display:block;margin-top:3px;font-size:9px;font-weight:600;letter-spacing:1.2px;color:#ffffff99;text-transform:uppercase}
+  .lp-until{display:block;margin-top:5px;font:600 11px/1.3 'DM Sans',Arial,sans-serif;color:#ffd79a}
+  .lp-promo-pill{display:inline-flex;align-items:center;gap:6px;margin:0 auto 16px;padding:9px 16px;border-radius:30px;background:#a8612fe6;color:#fff8ec;font:500 13px/1.3 'DM Sans',Arial,sans-serif;text-decoration:none;box-shadow:0 10px 30px #0008;border:1px solid #f0cf9c88;max-width:92vw;animation:lpGlow 2.4s ease-in-out infinite}
+  .lp-promo-pill b{font-weight:700}
+  .lp-promo-card{outline:2px solid #d5ad75;outline-offset:-2px}
   .lp-dialog{border:0;padding:0;border-radius:18px;max-width:430px;width:calc(100% - 28px);background:#1b1612;color:#faf6ef;box-shadow:0 30px 80px #000c}
   .lp-dialog::backdrop{background:#0c0907c7;backdrop-filter:blur(3px)}
   .lp-dialog .in{padding:52px 20px 18px;max-height:85vh;overflow:auto}
@@ -105,6 +109,18 @@
   const closeDialog = () => document.getElementById('lp-dialog')?.close();
 
   // ---------- carta ----------
+  const fdt = ms => new Date(ms).toLocaleString('es-AR', { timeZone: 'America/Argentina/Ushuaia', weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const untilHtml = p => p.until ? `<span class="lp-until">⏱ Válida hasta el ${e(fdt(p.until))}</span>` : '';
+  const promos = () => products().filter(p => p.category === 'Promos' && !p.soldOut);
+  // portada: aviso de promo activa arriba del título
+  function promoPill() {
+    const c = document.querySelector('main.full .center'); if (!c) return;
+    document.getElementById('lp-promo-pill')?.remove();
+    const L = promos(); if (!L.length) return;
+    const a = document.createElement('a'); a.id = 'lp-promo-pill'; a.className = 'lp-promo-pill'; a.href = 'categoria.html?c=Promos';
+    a.innerHTML = L.length === 1 ? `🔥 <b>Promo activa:</b> ${e(L[0].name)} · ${money(L[0].variants[0].price)} <span aria-hidden="true">→</span>` : `🔥 <b>${L.length} promos activas</b> · Ver <span aria-hidden="true">→</span>`;
+    c.prepend(a);
+  }
   const priceHtml = p => p.soldOut ? '<span class="lp-price" style="color:#ffb48a">Sin stock por ahora</span>' : p.variants?.length ? `<span class="lp-price">${p.variants.length > 1 ? 'Desde ' : ''}${money(Math.min(...p.variants.map(v => v.price)))}${p.demo ? '<small>Precio de ejemplo</small>' : ''}</span>` : '';
   window.renderVarieties = function () {
     const el = document.getElementById('variety-products'); if (!el) return;
@@ -113,8 +129,8 @@
     const catId = raw === 'milanesas' ? 'minutas' : raw === 'pastas' ? 'menu' : raw;
     if (!data) { el.innerHTML = '<p style="opacity:.7">Cargando la carta…</p>'; return; }
     const list = products().filter(p => slug(p.category) === catId || p.category === catId);
-    if (raw && !SLUG[Object.keys(SLUG).find(k => SLUG[k] === catId)] && list[0]) { const h = document.querySelector('main h1'); if (h) h.textContent = list[0].category + '.'; document.title = list[0].category + ' | Doña Lupita'; }
-    el.innerHTML = list.map(p => `<article class="product variety-card"><img loading="lazy" decoding="async" src="${e(pic(p.image))}" alt="${e(p.name)}" onerror="this.onerror=null;this.src='assets/pizza_compartir.webp'"><div class="card-bottom" style="padding-left:7px!important;padding-right:11px!important"><div class="card-text" style="padding-left:0!important;margin-left:0!important"><h2>${e(p.name)}</h2><p>${e(p.description)}</p>${priceHtml(p)}</div><button type="button" class="add-plus" ${p.soldOut ? 'disabled aria-disabled="true"' : ''} style="${p.soldOut ? 'opacity:.35;' : ''}background:transparent!important;color:#fff!important;border:1px solid rgba(255,255,255,.82)!important;box-shadow:none!important;width:36px!important;height:36px!important;min-width:36px!important;max-width:36px!important;min-height:36px!important;padding:0!important" aria-label="Agregar ${e(p.name)} al carrito" onclick="add('${e(p.id)}')"><span aria-hidden="true">+</span></button></div></article>`).join('') || '<p style="opacity:.7">Por ahora no hay productos en esta categoría.</p>';
+    if (raw && !SLUG[Object.keys(SLUG).find(k => SLUG[k] === catId)] && list[0]) { const h = document.querySelector('main h1'); if (h) h.textContent = list[0].category + '.'; const bc = document.querySelector('.breadcrumbs span:last-child'); if (bc) bc.textContent = list[0].category; if (list[0].category === 'Promos') { const sub = document.querySelector('main h1 + p'); if (sub) sub.textContent = 'Promociones por tiempo limitado. Aprovechalas antes de que venzan.'; } document.title = list[0].category + ' | Doña Lupita'; }
+    el.innerHTML = list.map(p => `<article class="product variety-card"><img loading="lazy" decoding="async" src="${e(pic(p.image))}" alt="${e(p.name)}" onerror="this.onerror=null;this.src='assets/pizza_compartir.webp'"><div class="card-bottom" style="padding-left:7px!important;padding-right:11px!important"><div class="card-text" style="padding-left:0!important;margin-left:0!important"><h2>${e(p.name)}</h2><p>${e(p.description)}</p>${priceHtml(p)}${untilHtml(p)}</div><button type="button" class="add-plus" ${p.soldOut ? 'disabled aria-disabled="true"' : ''} style="${p.soldOut ? 'opacity:.35;' : ''}background:transparent!important;color:#fff!important;border:1px solid rgba(255,255,255,.82)!important;box-shadow:none!important;width:36px!important;height:36px!important;min-width:36px!important;max-width:36px!important;min-height:36px!important;padding:0!important" aria-label="Agregar ${e(p.name)} al carrito" onclick="add('${e(p.id)}')"><span aria-hidden="true">+</span></button></div></article>`).join('') || '<p style="opacity:.7">Por ahora no hay productos en esta categoría.</p>';
     document.querySelectorAll('.catalog-note').forEach(n => n.textContent = 'Los precios son de ejemplo y el local los confirma al recibir tu pedido. Las fotografías son ilustrativas.');
     document.querySelectorAll('.menu-source').forEach(n => n.remove());
   };
@@ -122,10 +138,11 @@
   window.renderCategories = function () {
     const el = document.getElementById('products'); if (!el) return;
     if (!data || typeof CATEGORIES === 'undefined') { origCategories?.(); return; }
-    const cats = [...new Set([...(S().categories || []), ...products().map(p => p.category)])].filter(c => products().some(p => p.category === c));
+    const cats = [...new Set(['Promos', ...(S().categories || []), ...products().map(p => p.category)])].filter(c => products().some(p => p.category === c));
     el.innerHTML = cats.map(c => {
       const known = CATEGORIES.find(x => x.id === slug(c)), first = products().find(p => p.category === c);
       const href = known ? known.href : 'categoria.html?c=' + encodeURIComponent(c), img = known ? known.image : pic(first?.image);
+      if (c === 'Promos') { const n = products().filter(p => p.category === c).length; return `<a class="product category-card lp-promo-card" href="${e(href)}"><img loading="lazy" decoding="async" src="${e(img)}" alt="Promociones de Doña Lupita"><div class="card-bottom"><div class="card-text"><h2>🔥 Promos</h2><p>${n === 1 ? '1 promoción activa' : n + ' promociones activas'} · por tiempo limitado</p></div><span class="category-link">Ver promos <span aria-hidden="true">↗</span></span></div></a>`; }
       return `<a class="product category-card" href="${e(href)}"><img loading="lazy" decoding="async" src="${e(img)}" alt="Imagen ilustrativa de ${e(c)}"><div class="card-bottom"><div class="card-text"><h2>${e(c)}</h2><p>${e(known ? known.description : (first?.description || ''))}</p></div><span class="category-link">Ver variedades <span aria-hidden="true">↗</span></span></div></a>`;
     }).join('');
   };
@@ -283,7 +300,7 @@
       try { sessionStorage.setItem(CACHE, JSON.stringify(data)); } catch {}
     } catch { if (!data) document.getElementById('variety-products') && (document.getElementById('variety-products').innerHTML = '<p>No pudimos cargar la carta. Revisá tu conexión y volvé a intentar.</p>'); }
   }
-  function paint() { count(); window.renderCategories(); window.renderVarieties(); window.renderCart(); clubBox(); }
+  function paint() { count(); promoPill(); window.renderCategories(); window.renderVarieties(); window.renderCart(); clubBox(); }
   // visitas: una por página por sesión; ?de=nico deja una etiqueta para saber quién entró (queda guardada en su celular)
   function visit() { try { const pg = (location.pathname.split('/').pop() || 'index.html').replace(/\.html$/, '') || 'index'; const k = 'lupita-visit-' + pg; if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); fetch(API + 'visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page: 'tienda', path: pg + (location.search.includes('c=') ? ' · ' + (new URLSearchParams(location.search).get('c') || '') : ''), tag: ls.get('lupita-de') || undefined, me: ls.get('lupita-yo') === '1' }), keepalive: true }).catch(() => {}); } catch {} }
   try { const q = new URLSearchParams(location.search); if (/^[a-z0-9-]{1,30}$/i.test(q.get('de') || '')) { ls.set('lupita-de', q.get('de').toLowerCase()); q.delete('de'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } if (q.get('yo') === '1') { ls.set('lupita-yo', '1'); q.delete('yo'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } } catch {}

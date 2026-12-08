@@ -71,7 +71,10 @@ async function catalog(env, admin) {
     env.DB.prepare(`SELECT id, data, active FROM products ${admin ? '' : 'WHERE active = 1'} ORDER BY position, id`).all(),
     env.DB.prepare('SELECT data FROM settings WHERE id = 1').first(),
   ]);
-  return { products: rows.results.map(r => ({ ...JSON.parse(r.data), id: r.id, active: !!r.active })), settings: s ? JSON.parse(s.data) : {}, openPanel: env.OPEN_PANEL === '1' };
+  const t = now();
+  // en la web solo se ven las promos vigentes (las vencidas o programadas quedan en el panel)
+  const products = rows.results.map(r => ({ ...JSON.parse(r.data), id: r.id, active: !!r.active })).filter(p => admin || !((p.until && p.until < t) || (p.from && p.from > t)));
+  return { products, settings: s ? JSON.parse(s.data) : {}, openPanel: env.OPEN_PANEL === '1', now: t };
 }
 
 function cleanProduct(p) {
@@ -82,7 +85,11 @@ function cleanProduct(p) {
   const category = str(p.category, 40) || 'Pizzas';
   const variants = (Array.isArray(p.variants) ? p.variants : []).slice(0, 10).map(v => ({ name: str(v?.name, 50), price: Math.round(Number(v?.price)) }));
   if (!variants.length || variants.some(v => !v.name || !Number.isSafeInteger(v.price) || v.price <= 0 || v.price > 100000000)) fail(400, 'Revisá los nombres y precios de las variantes.');
-  return { id, name, category, description: str(p.description, 700), image: String(p.image || ''), active: p.active !== false, demo: !!p.demo, soldOut: !!p.soldOut, variants };
+  // vigencia (promos): desde / hasta en milisegundos; vacío = sin límite
+  const ts = v => { const n = Math.round(Number(v)); return v !== null && v !== '' && v !== undefined && Number.isSafeInteger(n) && n > 0 ? n : null; };
+  const from = ts(p.from), until = ts(p.until);
+  if (from && until && until <= from) fail(400, 'La fecha de fin de la promo tiene que ser después de la de inicio.');
+  return { id, name, category, description: str(p.description, 700), image: String(p.image || ''), active: p.active !== false, demo: !!p.demo, soldOut: !!p.soldOut, from, until, variants };
 }
 
 async function saveImage(env, id, image) {
