@@ -182,7 +182,14 @@
     if (!el) { el = document.createElement('button'); el.id = 'lp-chip'; el.type = 'button'; el.className = 'lp-chip'; el.onclick = openCard; document.body.appendChild(el); }
     el.classList.toggle('ready', !!card.ready);
     el.innerHTML = card.ready ? '🎁 <span><b>¡Premio listo!</b> Usalo en tu pedido</span>' : `⭐ <span>Club Lupita <b>${card.stamps}/${card.goal}</b></span>`;
+    place();
   }
+  // en la portada, el botón del club va arriba de la frase de la NASA para no taparla
+  function place() {
+    const el = document.getElementById('lp-chip'), n = document.querySelector('.home-nasa'); if (!el || !n) return;
+    const r = n.getBoundingClientRect(); el.style.bottom = (r.height && r.top < innerHeight ? Math.max(14, innerHeight - r.top + 10) : 14) + 'px';
+  }
+  addEventListener('resize', place); addEventListener('scroll', place, { passive: true });
   const stampsHtml = c => Array.from({ length: c.goal }, (_, i) => `<i class="${i < Math.min(c.stamps, c.goal) ? 'on' : ''} ${i === c.goal - 1 ? 'gift' : ''}">${i === c.goal - 1 ? '🎁' : i < c.stamps ? '🍕' : ''}</i>`).join('');
   async function openCard() {
     await loadCard(); chip(); if (!card) return;
