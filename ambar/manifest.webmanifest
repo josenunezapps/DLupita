@@ -1,0 +1,19 @@
+{
+  "name": "Turnos · Estudio Ámbar",
+  "short_name": "Turnos Ámbar",
+  "description": "Reservá tu turno con Estudio Ámbar, centro de estética y bienestar en Ushuaia.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0d0d0d",
+  "theme_color": "#0b0b0b",
+  "lang": "es-AR",
+  "icons": [
+    {
+      "src": "./img/spa-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
