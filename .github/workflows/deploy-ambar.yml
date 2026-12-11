@@ -1,0 +1,42 @@
+name: Publicar Estudio Ámbar en Cloudflare
+on:
+  push:
+    branches: [main]
+    paths: ['ambar/worker/**', '.github/workflows/deploy-ambar.yml']
+  workflow_dispatch:
+concurrency:
+  group: deploy-ambar
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ambar/worker
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Probar lógica del clon
+        run: |
+          node test/club.test.mjs
+          node test/recover.test.mjs
+      - name: Preparar D1 independiente
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          npx --yes wrangler@4.168.0 d1 list --json > /tmp/ambar-d1.json
+          ID=$(node -e "const d=require('/tmp/ambar-d1.json').find(x=>x.name==='estudio-ambar-demo');if(d)process.stdout.write(d.uuid||d.id||'')")
+          if [ -z "$ID" ]; then
+            npx --yes wrangler@4.168.0 d1 create estudio-ambar-demo
+            npx --yes wrangler@4.168.0 d1 list --json > /tmp/ambar-d1.json
+            ID=$(node -e "const d=require('/tmp/ambar-d1.json').find(x=>x.name==='estudio-ambar-demo');if(d)process.stdout.write(d.uuid||d.id||'')")
+          fi
+          test -n "$ID"
+          node -e "const fs=require('fs');const p='wrangler.jsonc';const c=JSON.parse(fs.readFileSync(p));c.d1_databases[0].database_id=process.argv[1];fs.writeFileSync(p,JSON.stringify(c,null,2))" "$ID"
+          npx --yes wrangler@4.168.0 d1 execute estudio-ambar-demo --remote --file=deploy-schema.sql
+      - name: Publicar Worker
+        run: npx --yes wrangler@4.168.0 deploy

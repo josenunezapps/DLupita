@@ -1,0 +1,30 @@
+{
+  "name": "estudio-ambar-demo",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "..",
+    "binding": "ASSETS",
+    "not_found_handling": "none"
+  },
+  "d1_databases": [
+    {
+      "binding": "SG_DB",
+      "database_name": "estudio-ambar-demo",
+      "database_id": "REEMPLAZAR_POR_D1_NUEVA"
+    }
+  ],
+  "vars": {
+    "DEMO": "1"
+  },
+  "workers_dev": true,
+  "observability": {
+    "enabled": true
+  },
+  "routes": [
+    {
+      "pattern": "ambar.zenix.com.ar",
+      "custom_domain": true
+    }
+  ]
+}
