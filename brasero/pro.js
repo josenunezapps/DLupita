@@ -53,3 +53,87 @@
         <a target="_blank" rel="noopener" href="https://wa.me/${waNum(c.phone)}?text=${encodeURIComponent('Hola ' + c.name + '! Gracias por elegirnos siempre 🍔 Te mandamos un saludo de parte de Brasero Burgers.')}">💬 Escribirle por WhatsApp</a></div>`).join('')}</div>` : ''}`;
   };
 })();
+
+// ---- Avisos al celular, agotado, informe de ventas y cobro online (Mercado Pago) ----
+(function braseroExtras() {
+  const isPro = () => data && data.settings && data.settings.plan === 'pro';
+  const b64u = k => { const p = '='.repeat((4 - k.length % 4) % 4), s = (k + p).replace(/-/g, '+').replace(/_/g, '/'), r = atob(s); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+  const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent), standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const setMsg = t => { const m = document.getElementById('pushMsg'); if (m) m.textContent = t; };
+
+  // tarjeta "Avisos de pedidos" en Configuración
+  window.proPushHtml = () => `<div class="fa-box"><h3>🔔 Avisos de pedidos</h3>
+    <p class="fa-hint">Recibí una notificación en este celular cada vez que entra un pedido, aunque tengas el panel cerrado.${isIOS && !standalone ? ' <b>En iPhone primero instalá la app</b> (Compartir → Agregar a inicio) y abrila desde el ícono.' : ''}</p>
+    <div id="pushBtns">${pushOk() ? '<button class="red full" onclick="faPushOn()">Activar avisos en este dispositivo</button>' : '<p class="fa-error">Este navegador no permite avisos.</p>'}</div><p id="pushMsg" class="fa-hint"></p></div>`;
+  async function refreshPush() {
+    const box = document.getElementById('pushBtns'); if (!box || !pushOk()) return;
+    try {
+      const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription();
+      if (sub && Notification.permission === 'granted') box.innerHTML = '<p>✅ Avisos activados en este dispositivo.</p><button class="dark full" onclick="faPushTest()">Mandar aviso de prueba</button><button class="dark full" onclick="faPushOff()">Desactivar</button>';
+    } catch (x) { /* queda el botón de activar */ }
+  }
+  window.faPushOn = async () => {
+    try {
+      setMsg('Pidiendo permiso…');
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') return setMsg('No diste permiso. Activalo en los ajustes del navegador para este sitio.');
+      const reg = await navigator.serviceWorker.ready, { key } = await api('admin/push/key');
+      const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
+      await api('admin/push/subscribe', 'POST', { subscription: sub.toJSON() });
+      await refreshPush(); setMsg('Listo. Mandá un aviso de prueba para ver cómo llega.');
+    } catch (x) { setMsg('No se pudo activar: ' + x.message); }
+  };
+  window.faPushTest = async () => { try { const r = await api('admin/push/test', 'POST', {}); setMsg(r.sent ? 'Aviso enviado. Debería llegarte en unos segundos.' : 'No hay dispositivos suscriptos.'); } catch (x) { setMsg(x.message); } };
+  window.faPushOff = async () => {
+    try { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); if (sub) { await api('admin/push/unsubscribe', 'POST', { endpoint: sub.endpoint }); await sub.unsubscribe(); } location.reload(); } catch (x) { setMsg(x.message); }
+  };
+
+  // cobro online: solo plan Pro
+  window.proSettingsHtml = () => {
+    if (!isPro()) return '<div class="fa-hint">💳 <b>Cobro online con Mercado Pago</b> es parte del plan Pedidos Pro.</div>';
+    const open = !!data.openPanel;
+    return `<label class="field">💳 Cobro online · Access Token de Mercado Pago ${data.mpConfigured ? '<span class="fa-pro">✓ configurado</span>' : ''}<input id="mpToken" type="password" autocomplete="off" autocapitalize="off" placeholder="${data.mpConfigured ? 'Dejalo vacío para no cambiarlo' : 'APP_USR-…'}" ${open ? 'disabled' : ''}></label>
+    <p class="fa-hint">${open ? 'Esta demo tiene el panel abierto: no se pueden guardar claves de cobro acá.' : 'Lo sacás de Mercado Pago → Tu negocio → Credenciales. Con esto tus clientes pueden pagar online y el pedido queda cobrado solo.'}</p>
+    ${data.mpConfigured && !open ? '<label class="field"><input type="checkbox" id="mpClear"> Quitar el cobro online</label>' : ''}`;
+  };
+  window.proSettingsExtra = () => {
+    const t = (document.getElementById('mpToken') || {}).value, o = {};
+    if (document.getElementById('mpClear')?.checked) o.mpTokenClear = true; else if (t && t.trim()) o.mpToken = t.trim();
+    return o;
+  };
+
+  // botón "Agotado / Reactivar"
+  document.addEventListener('click', async ev => {
+    const b = ev.target.closest('[data-stock]'); if (!b) return;
+    const p = data.products.find(x => x.id === b.dataset.stock); if (!p) return;
+    b.disabled = true;
+    try { await api('admin/stock', 'PUT', { id: p.id, soldOut: !p.soldOut }); p.soldOut = !p.soldOut; if (window.faList) faList(); } catch (x) { alert(x.message); b.disabled = false; }
+  });
+
+  // informe de ventas dentro de la pestaña Informe
+  const prev = window.proPanel;
+  window.proPanel = async () => {
+    await prev();
+    const box = document.getElementById('fa-pro'); if (!box || !isPro()) return;
+    const sec = document.createElement('div'); sec.id = 'fa-sales'; sec.innerHTML = '<div class="fa-box"><p class="fa-hint">Calculando ventas…</p></div>'; box.prepend(sec);
+    let r; try { r = await api('admin/report/sales'); } catch (x) { sec.innerHTML = `<p class="fa-error">${e(x.message)}</p>`; return; }
+    const money1 = n => '$' + Math.round(n).toLocaleString('es-AR'), pct = c => c === null ? 'sin datos del período anterior' : (c >= 0 ? '▲ ' : '▼ ') + Math.abs(c).toString().replace('.', ',') + '% vs. los 30 días anteriores';
+    const maxD = Math.max(1, ...r.byDay.map(d => d.total)), maxH = Math.max(1, ...r.byHour), maxW = Math.max(1, ...r.byWeekday);
+    const WD = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+    const hours = r.byHour.map((n, h) => ({ n, h })).filter(x => x.n).sort((a, b) => b.n - a.n).slice(0, 3).map(x => x.h + ' hs');
+    const empty = !r.current.orders;
+    sec.innerHTML = `<div class="fa-box"><div class="fa-row"><h3>💰 Ventas de los últimos ${r.days} días</h3><span class="fa-pro">PRO</span></div>
+      <p class="fa-hint">Solo pedidos cobrados y no cancelados. Los premios del club no cuentan como venta.</p>
+      ${empty ? '<p class="fa-hint"><b>Todavía no hay ventas cobradas en este período.</b></p>' : `
+      <div class="pro-big">${money1(r.current.total)}</div><p class="fa-hint">${pct(r.change.total)}</p>
+      <div class="fa-ckpis"><div><b>${r.current.orders}</b><span>pedidos cobrados</span></div><div><b>${money1(r.current.avg)}</b><span>ticket promedio</span></div><div><b>${hours.join(' · ') || '—'}</b><span>horas de más pedidos</span></div></div>
+      <h4 style="margin:14px 0 6px">Ventas por día</h4>
+      <div style="display:flex;align-items:flex-end;gap:2px;height:70px" role="img" aria-label="Ventas por día">${r.byDay.map(d => `<i title="${d.day}: ${money1(d.total)}" style="flex:1;min-width:2px;border-radius:3px 3px 0 0;background:linear-gradient(#ffc35a,#ff7a2b);height:${Math.max(d.total ? 6 : 2, Math.round(d.total / maxD * 70))}px;opacity:${d.total ? 1 : .25}"></i>`).join('')}</div>
+      <h4 style="margin:14px 0 6px">Días de la semana</h4>
+      <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:11px">${r.byWeekday.map((n, i) => `<div><div style="height:46px;display:flex;align-items:flex-end"><i style="display:block;width:100%;border-radius:3px;background:#ffc35a;height:${Math.max(n ? 5 : 2, Math.round(n / maxW * 46))}px;opacity:${n ? 1 : .25}"></i></div>${WD[i]}<br><b>${n}</b></div>`).join('')}</div>
+      <h4 style="margin:14px 0 6px">Lo más vendido</h4>
+      ${r.top.map(p => `<div class="pro-row"><div><b>${e(p.name)}</b><br><span>${p.qty} unidades</span></div><div class="r">${money1(p.total)}</div></div>`).join('')}`}</div>`;
+  };
+  new MutationObserver(() => refreshPush()).observe(document.body, { childList: true, subtree: true });
+})();

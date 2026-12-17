@@ -20,7 +20,9 @@
 //            POST /api/admin/club           {action: add|stamp|redeem|undo|delete, cid?, name?, phone?}
 // El pedido acepta además {clubToken, useReward, ref} y responde {club:{...}}.
 
-import { planOf, returningReport } from './pro.js';
+import { planOf, returningReport, salesReport } from './pro.js';
+import { pushAll, getVapid, cleanSub } from './push.js';
+import { createPayment, handleWebhook, getToken, setToken, validToken } from './mp.js';
 import { prepareOrder, afterOrder, onOrderStatus, publicCard, adminClub, adminAction, cleanClub, ClubError } from './club.js';
 
 const SESSION_DAYS = 30;
@@ -65,11 +67,14 @@ async function requireOwner(req, env) {
 }
 
 async function catalog(env, admin) {
-  const [rows, s] = await Promise.all([
+  const [rows, s, tk] = await Promise.all([
     env.DB.prepare(`SELECT id, data, active FROM products ${admin ? '' : 'WHERE active = 1'} ORDER BY position, id`).all(),
     env.DB.prepare('SELECT data FROM settings WHERE id = 1').first(),
+    env.DB.prepare("SELECT 1 AS x FROM kv WHERE k = 'mp_token'").first(),
   ]);
-  return { products: rows.results.map(r => ({ ...JSON.parse(r.data), id: r.id, active: !!r.active })), settings: s ? JSON.parse(s.data) : {}, openPanel: env.OPEN_PANEL === '1', plan: planOf(s ? JSON.parse(s.data) : {}) };
+  const settings = s ? JSON.parse(s.data) : {}, plan = planOf(settings);
+  // el token de Mercado Pago no sale nunca: solo se informa si el cobro online está disponible
+  return { products: rows.results.map(r => ({ ...JSON.parse(r.data), id: r.id, active: !!r.active })), settings, openPanel: env.OPEN_PANEL === '1', plan, mpOnline: plan === 'pro' && !!tk, ...(admin ? { mpConfigured: !!tk } : {}) };
 }
 
 function cleanProduct(p) {
@@ -80,7 +85,7 @@ function cleanProduct(p) {
   const category = str(p.category, 40) || 'Hamburguesas';
   const variants = (Array.isArray(p.variants) ? p.variants : []).slice(0, 10).map(v => ({ name: str(v?.name, 50), price: Math.round(Number(v?.price)) }));
   if (!variants.length || variants.some(v => !v.name || !Number.isSafeInteger(v.price) || v.price <= 0 || v.price > 100000000)) fail(400, 'Revisá los nombres y precios de las variantes.');
-  return { id, name, category, description: str(p.description, 700), image: String(p.image || ''), active: p.active !== false, demo: !!p.demo, variants };
+  return { id, name, category, description: str(p.description, 700), image: String(p.image || ''), active: p.active !== false, demo: !!p.demo, soldOut: !!p.soldOut, variants };
 }
 
 async function saveImage(env, id, image) {
@@ -102,7 +107,12 @@ async function oldImageKey(env, id) {
   return (/^\/api\/img\/([A-Za-z0-9_-]+)$/.exec(img) || [])[1] || null;
 }
 
-async function api(req, env, url) {
+// corre una tarea después de responder (aviso push, etc.); en las pruebas, sin ctx, se espera directamente
+async function later(ctx, p) { const q = Promise.resolve(p).catch(e => console.error(e)); if (ctx?.waitUntil) ctx.waitUntil(q); else await q; }
+const trackToken = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => (b % 36).toString(36)).join('');
+const money = n => '$' + Number(n).toLocaleString('es-AR');
+
+async function api(req, env, url, ctx) {
   const path = url.pathname.replace(/^\/api\//, '');
   const m = req.method;
 
@@ -148,6 +158,7 @@ async function api(req, env, url) {
       const p = products.find(p => p.id === w?.id), v = p?.variants.find(v => v.name === w?.variant);
       const qty = Math.round(Number(w?.qty));
       if (!p || !v) fail(409, 'Un producto de tu pedido cambió o ya no está disponible. Revisá el carrito.');
+      if (p.soldOut) fail(409, `${p.name} se agotó. Sacalo del carrito para seguir.`);
       if (!(qty >= 1 && qty <= 50)) fail(400, 'Revisá las cantidades.');
       return { id: p.id, name: p.name, variant: v.name, price: v.price, qty, demo: !!p.demo };
     });
@@ -160,11 +171,42 @@ async function api(req, env, url) {
       items.push(p && v ? { id: p.id, name: p.name, variant: v.name, price: 0, qty: 1, reward: true } : { id: 'club-premio', name: 'Premio del club', variant: prep.club.reward, price: 0, qty: 1, reward: true });
     }
     const total = items.reduce((a, x) => a + x.price * x.qty, 0) + (delivery || 0);
-    const res = await env.DB.prepare('INSERT INTO orders (created, name, phone, mode, address, notes, items, total, delivery, club_cid, reward) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
-      .bind(now(), name, phone, mode, mode === 'Delivery' ? address : '', notes, JSON.stringify(items), total, mode === 'Delivery' ? delivery : 0, prep?.customer.id || null, prep?.reward ? 1 : 0).first();
+    // pago online con Mercado Pago (plan Pro): el envío tiene que tener precio fijo y el comercio, el cobro configurado
+    const online = o.pay === 'mp';
+    if (online && !(planOf(st) === 'pro' && await getToken(env.DB))) fail(400, 'El pago online no está disponible en este local.');
+    if (online && mode === 'Delivery' && delivery === null) fail(400, 'Para pagar online el envío tiene que tener precio fijo. Elegí otra forma de pago.');
+    if (online && total <= 0) fail(400, 'No hay nada para cobrar online.');
+    const track = trackToken();
+    const res = await env.DB.prepare('INSERT INTO orders (created, name, phone, mode, address, notes, items, total, delivery, club_cid, reward, track, pay) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
+      .bind(now(), name, phone, mode, mode === 'Delivery' ? address : '', notes, JSON.stringify(items), total, mode === 'Delivery' ? delivery : 0, prep?.customer.id || null, prep?.reward ? 1 : 0, track, online ? 'mp' : '').first();
     const club = await afterOrder(env.DB, prep, res.id);
     await env.DB.batch([env.DB.prepare('INSERT INTO attempts (ip, at) VALUES (?, ?)').bind(ip, now()), env.DB.prepare('DELETE FROM attempts WHERE at < ?').bind(since), env.DB.prepare('DELETE FROM orders WHERE created < ?').bind(now() - ORDER_DAYS * 86400000)]);
-    return json(req, { id: res.id, total, delivery: mode === 'Delivery' ? delivery : 0, whatsapp: st.whatsappOrders !== false, club });
+    let payUrl = '';
+    if (online) {
+      try { payUrl = await createPayment(env.DB, { origin: url.origin, order: res.id, items, delivery: delivery || 0, track }); }
+      catch (e) { console.error(e.message); await env.DB.prepare('DELETE FROM orders WHERE id = ?').bind(res.id).run(); fail(502, 'No pudimos iniciar el pago online. Probá de nuevo o elegí otra forma de pago.'); }
+    } else {
+      // aviso al celular del comerciante (los pedidos con pago online avisan cuando se acredita el pago)
+      await later(ctx, pushAll(env.DB, { title: `🍔 Nuevo pedido #${res.id}`, body: `${name} · ${money(total)} · ${mode}`, url: '/panel/#admin', tag: 'pedido-' + res.id }));
+    }
+    return json(req, { id: res.id, track, payUrl, total, delivery: mode === 'Delivery' ? delivery : 0, whatsapp: st.whatsappOrders !== false, club });
+  }
+
+  // seguimiento del pedido para el cliente: el link con su código secreto, sin datos personales
+  if (m === 'GET' && path.startsWith('track/')) {
+    const t = path.slice(6);
+    if (!/^[a-z0-9]{12,24}$/.test(t)) fail(404, 'No encontramos ese pedido.');
+    const o = await env.DB.prepare('SELECT id, created, status, mode, total, delivery, items, paid_at, pay, confirmed_at, done_at FROM orders WHERE track = ?').bind(t).first();
+    if (!o) fail(404, 'No encontramos ese pedido. Puede que ya haya pasado mucho tiempo.');
+    const st = JSON.parse((await env.DB.prepare('SELECT data FROM settings WHERE id = 1').first())?.data || '{}');
+    return json(req, { id: o.id, created: o.created, status: o.status, mode: o.mode, total: o.total, delivery: o.delivery, paid: !!o.paid_at, online: o.pay === 'mp', confirmedAt: o.confirmed_at, doneAt: o.done_at,
+      items: JSON.parse(o.items).map(i => ({ name: i.name, variant: i.variant, qty: i.qty, reward: !!i.reward })), phone: st.phone || '', address: st.address || '' });
+  }
+
+  if (m === 'POST' && path === 'mp/webhook') {
+    const payload = await req.json().catch(() => ({}));
+    const r = await handleWebhook(env.DB, url, payload);
+    return json(req, { ok: r.ok }, r.ok ? 200 : r.status);
   }
 
   if (m === 'GET' && path.startsWith('club/card/')) {
@@ -228,6 +270,15 @@ async function api(req, env, url) {
     const phone = str(s.phone, 15);
     if (!/^[0-9]{10,15}$/.test(phone)) fail(400, 'El WhatsApp tiene que tener entre 10 y 15 números.');
     const storeStatus = ['auto', 'open', 'closed'].includes(s.storeStatus) ? s.storeStatus : 'auto';
+    if (s.mpToken !== undefined || s.mpTokenClear) {
+      // token de Mercado Pago: solo plan Pro, y nunca con el panel abierto de la demo
+      if (env.OPEN_PANEL === '1') fail(403, 'Con el panel abierto de la demo no se pueden guardar claves de cobro.');
+      if (planOf(cur) !== 'pro') fail(403, 'El cobro online es del plan Pedidos Pro.');
+      const t = String(s.mpToken || '').trim();
+      if (s.mpTokenClear) await setToken(env.DB, '');
+      else if (validToken(t)) await setToken(env.DB, t);
+      else fail(400, 'Ese token de Mercado Pago no parece válido. Tiene que empezar con APP_USR- o TEST-.');
+    }
     const next = { ...cur, phone, address: str(s.address, 150), hours: str(s.hours, 100), storeStatus, scheduleDefault: storeStatus === 'auto',
       whatsappOrders: s.whatsappOrders !== false,
       mpAlias: str(s.mpAlias, 60).replace(/\s+/g, ''),
@@ -236,6 +287,37 @@ async function api(req, env, url) {
       club: s.club && typeof s.club === 'object' ? cleanClub(s.club, cur.club) : cur.club };
     await env.DB.prepare('INSERT INTO settings (id, data) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data').bind(JSON.stringify(next)).run();
     return json(req, await catalog(env, true));
+  }
+
+  // avisos push: el celular del comerciante se suscribe y recibe cada pedido nuevo aunque tenga el panel cerrado
+  if (m === 'GET' && path === 'admin/push/key') return json(req, { key: (await getVapid(env.DB)).pub });
+  if (m === 'POST' && path === 'admin/push/subscribe') {
+    const sub = cleanSub((await body(req)).subscription); if (!sub) fail(400, 'Suscripción inválida.');
+    await env.DB.prepare('INSERT INTO push_subs (endpoint, p256dh, auth, created) VALUES (?, ?, ?, ?) ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth').bind(sub.endpoint, sub.p256dh, sub.auth, now()).run();
+    return json(req, { ok: true });
+  }
+  if (m === 'POST' && path === 'admin/push/unsubscribe') {
+    await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(str((await body(req)).endpoint, 700)).run();
+    return json(req, { ok: true });
+  }
+  if (m === 'POST' && path === 'admin/push/test') {
+    const r = await pushAll(env.DB, { title: '🔔 Avisos activados', body: 'Así vas a ver cada pedido nuevo, aunque tengas el panel cerrado.', url: '/panel/#admin', tag: 'prueba' });
+    return json(req, r);
+  }
+
+  // producto agotado: se pausa con un toque y vuelve igual de fácil
+  if (m === 'PUT' && path === 'admin/stock') {
+    const { id, soldOut } = await body(req);
+    const row = typeof id === 'string' && typeof soldOut === 'boolean' ? await env.DB.prepare('SELECT data FROM products WHERE id = ?').bind(id).first() : null;
+    if (!row) fail(400, 'Datos inválidos.');
+    await env.DB.prepare('UPDATE products SET data = ? WHERE id = ?').bind(JSON.stringify({ ...JSON.parse(row.data), soldOut }), id).run();
+    return json(req, { ok: true });
+  }
+
+  if (m === 'GET' && path === 'admin/report/sales') {
+    const st = JSON.parse((await env.DB.prepare('SELECT data FROM settings WHERE id = 1').first())?.data || '{}');
+    if (planOf(st) !== 'pro') fail(403, 'Este informe es del plan Pedidos Pro.');
+    return json(req, await salesReport(env.DB, now(), 30));
   }
 
   if (m === 'GET' && path === 'admin/report/returning') {
@@ -313,11 +395,11 @@ async function api(req, env, url) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (url.pathname.startsWith('/api/')) {
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
-      try { return await api(req, env, url); }
+      try { return await api(req, env, url, ctx); }
       catch (e) {
         if (e instanceof HttpError || e instanceof ClubError) return json(req, { error: e.message }, e.status);
         console.error(e);
@@ -332,8 +414,8 @@ export default {
       html = html.replace('<head>', `<head><base href="/"><script>if(location.hash!=='#admin')history.replaceState(null,'',location.pathname+location.search+'#admin')</script>`)
         .replace('href="manifest.webmanifest"', 'href="/manifest-panel.webmanifest"')
         .replace('href="img/icon-180.png"', 'href="/img/icon-panel-180.png"')
-        .replace('content="Flama"', 'content="Flama Panel"')
-        .replace('<title>Flama Burguer | Ushuaia</title>', '<title>Flama Panel</title>');
+        .replace('content="Brasero"', 'content="Brasero Panel"')
+        .replace(/<title>[^<]*<\/title>/, '<title>Brasero Panel</title>');
       return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } });
     }
     return env.ASSETS.fetch(req);

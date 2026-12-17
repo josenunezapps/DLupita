@@ -1,0 +1,26 @@
+name: Cambiar plan de Brasero (Pedidos / Pedidos Pro)
+
+# Se corre a mano: Actions → "Cambiar plan de Brasero" → Run workflow → elegir plan.
+# El comerciante no puede cambiarse el plan desde su panel; solo Zenix, desde acá.
+on:
+  workflow_dispatch:
+    inputs:
+      plan:
+        description: 'Plan para esta tienda'
+        required: true
+        default: 'pro'
+        type: choice
+        options: [base, pro]
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Aplicar plan
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          workingDirectory: brasero/worker
+          wranglerVersion: '4.168.0'
+          command: d1 execute brasero --remote --command "UPDATE settings SET data = json_set(data, '$.plan', '${{ inputs.plan }}') WHERE id = 1"
