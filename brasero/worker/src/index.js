@@ -13,12 +13,14 @@
 //            PUT  /api/admin/settings     {settings}
 //            POST /api/admin/password     {current,next}
 //            GET  /api/admin/orders       {pending:[...], done:[...]}
+//            GET  /api/admin/report/returning  (plan Pro) clientes que vuelven, últimos 30 días
 //            PUT  /api/admin/order/:id    {status: pendiente|confirmado|entregado|cancelado, delivery?} o {paid: true|false} (cobrado: suma el sello)
 // Club:      GET  /api/club/card/:token     tarjeta del cliente (pública, con su link)
 //            GET  /api/admin/club           clientes y movimientos
 //            POST /api/admin/club           {action: add|stamp|redeem|undo|delete, cid?, name?, phone?}
 // El pedido acepta además {clubToken, useReward, ref} y responde {club:{...}}.
 
+import { planOf, returningReport } from './pro.js';
 import { prepareOrder, afterOrder, onOrderStatus, publicCard, adminClub, adminAction, cleanClub, ClubError } from './club.js';
 
 const SESSION_DAYS = 30;
@@ -67,7 +69,7 @@ async function catalog(env, admin) {
     env.DB.prepare(`SELECT id, data, active FROM products ${admin ? '' : 'WHERE active = 1'} ORDER BY position, id`).all(),
     env.DB.prepare('SELECT data FROM settings WHERE id = 1').first(),
   ]);
-  return { products: rows.results.map(r => ({ ...JSON.parse(r.data), id: r.id, active: !!r.active })), settings: s ? JSON.parse(s.data) : {}, openPanel: env.OPEN_PANEL === '1' };
+  return { products: rows.results.map(r => ({ ...JSON.parse(r.data), id: r.id, active: !!r.active })), settings: s ? JSON.parse(s.data) : {}, openPanel: env.OPEN_PANEL === '1', plan: planOf(s ? JSON.parse(s.data) : {}) };
 }
 
 function cleanProduct(p) {
@@ -234,6 +236,13 @@ async function api(req, env, url) {
       club: s.club && typeof s.club === 'object' ? cleanClub(s.club, cur.club) : cur.club };
     await env.DB.prepare('INSERT INTO settings (id, data) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data').bind(JSON.stringify(next)).run();
     return json(req, await catalog(env, true));
+  }
+
+  if (m === 'GET' && path === 'admin/report/returning') {
+    // Plan Pro: ¿cuántos clientes vuelven a comprar? (últimos 30 días, solo pedidos cobrados y no cancelados)
+    const st = JSON.parse((await env.DB.prepare('SELECT data FROM settings WHERE id = 1').first())?.data || '{}');
+    if (planOf(st) !== 'pro') fail(403, 'Este informe es del plan Pedidos Pro.');
+    return json(req, await returningReport(env.DB, now(), 30));
   }
 
   if (m === 'GET' && path === 'admin/orders') {
