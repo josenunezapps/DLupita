@@ -73,8 +73,15 @@ async function catalog(env, admin) {
     env.DB.prepare("SELECT 1 AS x FROM kv WHERE k = 'mp_token'").first(),
   ]);
   const settings = s ? JSON.parse(s.data) : {}, plan = planOf(settings);
+  const mpOn = plan === 'pro' && !!tk && settings.payMp !== false;
   // el token de Mercado Pago no sale nunca: solo se informa si el cobro online está disponible
-  return { products: rows.results.map(r => ({ ...JSON.parse(r.data), id: r.id, active: !!r.active })), settings, openPanel: env.OPEN_PANEL === '1', plan, mpOnline: plan === 'pro' && !!tk, ...(admin ? { mpConfigured: !!tk } : {}) };
+  return { products: rows.results.map(r => ({ ...JSON.parse(r.data), id: r.id, active: !!r.active })), settings, openPanel: env.OPEN_PANEL === '1', plan, mpOnline: mpOn, transfer: !!transferOf(settings), ...(admin ? { mpConfigured: !!tk } : {}) };
+}
+
+// transferencia: el local la tiene prendida (por defecto sí) y cargó al menos alias o CBU/CVU
+function transferOf(st) {
+  const alias = String(st.mpAlias || '').trim(), cbu = String(st.payCbu || '').trim();
+  return st.payTransfer !== false && (alias || cbu) ? { alias, cbu, holder: String(st.payHolder || '').trim() } : null;
 }
 
 function cleanProduct(p) {
@@ -173,7 +180,7 @@ async function api(req, env, url, ctx) {
     const total = items.reduce((a, x) => a + x.price * x.qty, 0) + (delivery || 0);
     // pago online con Mercado Pago (plan Pro): el envío tiene que tener precio fijo y el comercio, el cobro configurado
     const online = o.pay === 'mp';
-    const transfer = o.pay === 'transfer' && !!String(st.mpAlias || '').trim();   // transferencia al alias del local: se cobra a mano
+    const tr = o.pay === 'transfer' ? transferOf(st) : null, transfer = !!tr;   // transferencia: se cobra a mano
     if (online && !(planOf(st) === 'pro' && await getToken(env.DB))) fail(400, 'El pago online no está disponible en este local.');
     if (online && mode === 'Delivery' && delivery === null) fail(400, 'Para pagar online el envío tiene que tener precio fijo. Elegí otra forma de pago.');
     if (online && total <= 0) fail(400, 'No hay nada para cobrar online.');
@@ -190,7 +197,7 @@ async function api(req, env, url, ctx) {
       // aviso al celular del comerciante (los pedidos con pago online avisan cuando se acredita el pago)
       await later(ctx, pushAll(env.DB, { title: `🍔 Nuevo pedido #${res.id}`, body: `${name} · ${money(total)} · ${mode}`, url: '/panel/#admin', tag: 'pedido-' + res.id }));
     }
-    return json(req, { id: res.id, track, payUrl, transfer, alias: transfer ? String(st.mpAlias).trim() : '', total, delivery: mode === 'Delivery' ? delivery : 0, whatsapp: st.whatsappOrders !== false, club });
+    return json(req, { id: res.id, track, payUrl, transfer, alias: tr?.alias || '', cbu: tr?.cbu || '', holder: tr?.holder || '', total, delivery: mode === 'Delivery' ? delivery : 0, whatsapp: st.whatsappOrders !== false, club });
   }
 
   // seguimiento del pedido para el cliente: el link con su código secreto, sin datos personales
@@ -200,7 +207,7 @@ async function api(req, env, url, ctx) {
     const o = await env.DB.prepare('SELECT id, created, status, mode, total, delivery, items, paid_at, pay, confirmed_at, done_at FROM orders WHERE track = ?').bind(t).first();
     if (!o) fail(404, 'No encontramos ese pedido. Puede que ya haya pasado mucho tiempo.');
     const st = JSON.parse((await env.DB.prepare('SELECT data FROM settings WHERE id = 1').first())?.data || '{}');
-    return json(req, { id: o.id, created: o.created, status: o.status, mode: o.mode, total: o.total, delivery: o.delivery, paid: !!o.paid_at, online: o.pay === 'mp', transfer: o.pay === 'transfer', alias: o.pay === 'transfer' ? (st.mpAlias || '') : '', confirmedAt: o.confirmed_at, doneAt: o.done_at,
+    return json(req, { id: o.id, created: o.created, status: o.status, mode: o.mode, total: o.total, delivery: o.delivery, paid: !!o.paid_at, online: o.pay === 'mp', transfer: o.pay === 'transfer', alias: o.pay === 'transfer' ? (st.mpAlias || '') : '', cbu: o.pay === 'transfer' ? (st.payCbu || '') : '', holder: o.pay === 'transfer' ? (st.payHolder || '') : '', confirmedAt: o.confirmed_at, doneAt: o.done_at,
       items: JSON.parse(o.items).map(i => ({ name: i.name, variant: i.variant, qty: i.qty, reward: !!i.reward })), phone: st.phone || '', address: st.address || '' });
   }
 
@@ -283,6 +290,10 @@ async function api(req, env, url, ctx) {
     const next = { ...cur, phone, address: str(s.address, 150), hours: str(s.hours, 100), storeStatus, scheduleDefault: storeStatus === 'auto',
       whatsappOrders: s.whatsappOrders !== false,
       mpAlias: str(s.mpAlias, 60).replace(/\s+/g, ''),
+      payCbu: String(s.payCbu || '').replace(/\D/g, '').slice(0, 22),
+      payHolder: str(s.payHolder, 80),
+      payTransfer: s.payTransfer !== false,
+      payMp: s.payMp !== false,
       deliveryFee: s.deliveryFee === null || s.deliveryFee === '' || s.deliveryFee === undefined ? null : (Number.isSafeInteger(Math.round(Number(s.deliveryFee))) && Number(s.deliveryFee) >= 0 && Number(s.deliveryFee) <= 1000000 ? Math.round(Number(s.deliveryFee)) : fail(400, 'Revisá el costo de envío.')),
       categories: [...new Set((Array.isArray(s.categories) ? s.categories : []).map(c => str(c, 40)).filter(Boolean))].slice(0, 15),
       club: s.club && typeof s.club === 'object' ? cleanClub(s.club, cur.club) : cur.club };

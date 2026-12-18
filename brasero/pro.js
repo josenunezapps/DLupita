@@ -89,17 +89,31 @@
     try { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); if (sub) { await api('admin/push/unsubscribe', 'POST', { endpoint: sub.endpoint }); await sub.unsubscribe(); } location.reload(); } catch (x) { setMsg(x.message); }
   };
 
-  // cobro online: solo plan Pro
-  window.proSettingsHtml = () => {
-    if (!isPro()) return '<div class="fa-hint">💳 <b>Cobro online con Mercado Pago</b> es parte del plan Pedidos Pro.</div>';
-    const open = !!data.openPanel;
-    return `<label class="field">💳 Cobro online · Access Token de Mercado Pago ${data.mpConfigured ? '<span class="fa-pro">✓ configurado</span>' : ''}<input id="mpToken" type="password" autocomplete="off" autocapitalize="off" placeholder="${data.mpConfigured ? 'Dejalo vacío para no cambiarlo' : 'APP_USR-…'}" ${open ? 'disabled' : ''}></label>
-    <p class="fa-hint">${open ? 'Esta demo tiene el panel abierto: no se pueden guardar claves de cobro acá.' : 'Lo sacás de Mercado Pago → Tu negocio → Credenciales. Con esto tus clientes pueden pagar online y el pedido queda cobrado solo.'}</p>
-    ${data.mpConfigured && !open ? '<label class="field"><input type="checkbox" id="mpClear"> Quitar el cobro online</label>' : ''}`;
-  };
+  // Medios de pago: cada local activa y configura los suyos desde acá. Para sumar un proveedor nuevo, se agrega una entrada a METHODS
+  // (y su conexión en el servidor); el resto de la pantalla no cambia.
+  const METHODS = [
+    { id: 'cash', icon: '💵', name: 'Efectivo / al recibir', always: true, desc: 'El cliente paga cuando recibe o retira. Siempre disponible.' },
+    { id: 'transfer', icon: '🏦', name: 'Transferencia bancaria', toggle: 'payTransfer', desc: 'Sin comisión. El cliente transfiere desde la app de su banco y vos marcás «Cobrado» al ver el comprobante.',
+      fields: () => `<label class="field">Alias<input id="mpAlias" maxlength="60" autocapitalize="off" placeholder="ej: brasero.burgers" value="${e(data.settings.mpAlias || '')}"></label>
+        <label class="field">CBU / CVU (opcional)<input id="payCbu" inputmode="numeric" maxlength="22" placeholder="22 números" value="${e(data.settings.payCbu || '')}"></label>
+        <label class="field">Titular de la cuenta (opcional)<input id="payHolder" maxlength="80" value="${e(data.settings.payHolder || '')}"></label>` },
+    { id: 'mp', icon: '💳', name: 'Tarjeta online (Mercado Pago)', toggle: 'payMp', pro: true, desc: 'Crédito, débito y dinero en cuenta. El pedido queda cobrado solo. Mercado Pago cobra una comisión al local por cada venta.',
+      fields: () => { const open = !!data.openPanel; return `<label class="field">Access Token de Mercado Pago ${data.mpConfigured ? '<span class="fa-pro">✓ configurado</span>' : ''}<input id="mpToken" type="password" autocomplete="off" autocapitalize="off" placeholder="${data.mpConfigured ? 'Dejalo vacío para no cambiarlo' : 'APP_USR-…'}" ${open ? 'disabled' : ''}></label>
+        <p class="fa-hint">${open ? 'Esta demo tiene el panel abierto: no se pueden guardar claves de cobro acá.' : 'Lo sacás de Mercado Pago → Tu negocio → Credenciales.'}</p>
+        ${data.mpConfigured && !open ? '<label class="field"><input type="checkbox" id="mpClear"> Quitar la clave de Mercado Pago</label>' : ''}`; } },
+  ];
+  window.proSettingsHtml = () => `<div class="fa-box" style="margin:14px 0;padding:12px"><h3>💳 Medios de pago</h3>
+    <p class="fa-hint">Elegí cómo pueden pagarte tus clientes. Activás o apagás cada uno cuando quieras.</p>
+    ${METHODS.map(m => {
+      const locked = m.pro && !isPro(), on = m.always || (m.toggle && data.settings[m.toggle] !== false);
+      return `<div style="border-top:1px solid #ffffff14;padding:10px 0"><div class="fa-row"><b>${m.icon} ${m.name}${m.pro ? ' <span class="fa-pro">PRO</span>' : ''}</b>${m.always || locked ? '' : `<label style="font-size:13px"><input type="checkbox" id="${m.toggle}" ${on ? 'checked' : ''}> Activado</label>`}</div>
+        <p class="fa-hint">${locked ? 'Disponible en el plan Pedidos Pro.' : m.desc}</p>${!locked && m.fields ? m.fields() : ''}</div>`;
+    }).join('')}</div>`;
   window.proSettingsExtra = () => {
-    const t = (document.getElementById('mpToken') || {}).value, o = {};
-    if (document.getElementById('mpClear')?.checked) o.mpTokenClear = true; else if (t && t.trim()) o.mpToken = t.trim();
+    const g = id => document.getElementById(id), o = {};
+    for (const m of METHODS) if (m.toggle && g(m.toggle)) o[m.toggle] = g(m.toggle).checked;
+    if (g('payCbu')) o.payCbu = g('payCbu').value; if (g('payHolder')) o.payHolder = g('payHolder').value;
+    if (g('mpClear')?.checked) o.mpTokenClear = true; else if (g('mpToken')?.value.trim()) o.mpToken = g('mpToken').value.trim();
     return o;
   };
 
