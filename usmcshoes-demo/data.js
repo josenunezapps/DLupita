@@ -6,6 +6,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const $=s=>document.querySelector(s);
 const $$=s=>[...document.querySelectorAll(s)];
 
+const stockOf=(p,t)=>Math.max(0,+p.stock?.[t]||0);
 function seed(){
   const P=[
     ['fae','Zapatillas Fae','Zapatillas','Cuero vacuno','photo:fae',70000,'Foto real'],
@@ -32,15 +33,16 @@ function seed(){
     {id:1001,ts:now-52*H,name:'Sofía Vera',phone:'2901 555 0163',mode:'Envío',address:'Calle de ejemplo 456',note:'',status:'entregado',items:[it('zapatillas-4',36)]},
     {id:1000,ts:now-75*H,name:'Nicolás Paz',phone:'2901 555 0190',mode:'Retiro',address:'',note:'',status:'cancelado',items:[it('detroit',40)]},
   ];
-  return{v:2,products,orders,settings:{name:'Usmcshoes',wa:'',address:'',hours:'',shipping:3500,freeFrom:150000,pin:'1234'}};
+  const wl=[];[['Camila Rojas','2901 555 0142'],['Lucía Ferreyra','2901 555 0177']].forEach(([name,phone],k)=>{const p=products[k+1],t=SIZES.find(x=>stockOf(p,x)===0)||SIZES[0];wl.push({id:k+1,prodId:p.id,t,name,phone,ts:now-(k+2)*H*5,done:false})});
+  products.find(p=>p.id==='zapatos-3').oldPrice=Math.round(products.find(p=>p.id==='zapatos-3').price*1.2/100)*100;
+  return{v:2,products,orders,waitlist:wl,settings:{name:'Usmcshoes',wa:'',address:'',hours:'',shipping:3500,freeFrom:150000,pin:'1234',alias:'',payNote:''}};
 }
 let db;
-function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.v===2)return d}catch{}return seed()}
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.v===2){d.waitlist??=[];d.settings.alias??='';d.settings.payNote??='';return d}}catch{}return seed()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch{toast('No se pudo guardar: el navegador se quedó sin espacio. Probá con fotos más chicas.')}}
 db=load();
 addEventListener('storage',e=>{if(e.key===KEY){db=load();window.rerender&&window.rerender()}});
 const prod=id=>db.products.find(p=>p.id===id);
-const stockOf=(p,t)=>Math.max(0,+p.stock?.[t]||0);
 const totalStock=p=>SIZES.reduce((a,t)=>a+stockOf(p,t),0);
 function photo(p,cls=''){
   const [k,a,x,y]=String(p.img||'').split(':');
