@@ -17,16 +17,15 @@ function seed(){
     ['arena','Mocasín Arena','Mocasines','Tela natural con vivos de cuero','photo:mocasin-arena',99900,''],
     ['jean','Mocasín Jean','Mocasines','Denim azul con vivos naranja','photo:mocasin-jean',104900,''],
     ['trenzado','Zapato Trenzado Natural','Zapatos','Cuero trenzado, color natural','photo:trenzado',119900,''],
-    ['fae','Zapatillas Fae','Zapatillas','Envío sin cargo a todo el país','photo:fae',70000,''],
     ['detroit','Suecos Detroit','Suecos','Modelo Detroit','photo:detroit',94900,''],
   ];
   const products=P.map(([id,name,c,desc,img,price,tag])=>({id,name,cat:c,desc,img,price,tag,featured:tag==='Destacado',active:true}));
-  const ST={frankie:[2,3,4,3,3,2,0],'borla-verde':[3,4,5,4,3,2,1],'bit-azul':[2,3,4,3,2,0,0],'bit-negro':[4,5,3,4,3,2,1],gris:[3,2,4,5,3,2,2],arena:[2,3,3,4,2,1,0],jean:[0,2,3,3,4,2,1],trenzado:[1,2,3,3,2,1,0],fae:[3,4,5,4,3,2,2],detroit:[2,3,4,4,3,2,1]};
+  const ST={frankie:[2,3,4,3,3,2,0],'borla-verde':[3,4,5,4,3,2,1],'bit-azul':[2,3,4,3,2,0,0],'bit-negro':[4,5,3,4,3,2,1],gris:[3,2,4,5,3,2,2],arena:[2,3,3,4,2,1,0],jean:[0,2,3,3,4,2,1],trenzado:[1,2,3,3,2,1,0],detroit:[2,3,4,4,3,2,1]};
   products.forEach(p=>{p.stock={};SIZES.forEach((t,k)=>{p.stock[t]=ST[p.id][k]})});
   const now=Date.now(),H=36e5;
   const it=(id,t,q=1)=>{const p=products.find(x=>x.id===id);return{id,name:p.name,t,qty:q,price:p.price}};
   const orders=[
-    {id:1004,ts:now-0.4*H,name:'Matías Gómez',phone:'11 5555 0142',mode:'Retiro',address:'',note:'Paso después de las 18.',status:'nuevo',pay:'Efectivo',items:[it('frankie',42),it('fae',41)]},
+    {id:1004,ts:now-0.4*H,name:'Matías Gómez',phone:'11 5555 0142',mode:'Retiro',address:'',note:'Paso después de las 18.',status:'nuevo',pay:'Efectivo',items:[it('frankie',42)]},
     {id:1003,ts:now-5*H,name:'Federico Ruiz',phone:'11 5555 0177',mode:'Envío',address:'Calle de ejemplo 123',note:'',status:'confirmado',pay:'Transferencia',items:[it('borla-verde',43)]},
     {id:1002,ts:now-27*H,name:'Lucas Benítez',phone:'11 5555 0119',mode:'Retiro',address:'',note:'',status:'entregado',pay:'Efectivo',items:[it('bit-negro',41),it('detroit',42)]},
     {id:1001,ts:now-52*H,name:'Ignacio Paz',phone:'11 5555 0163',mode:'Envío',address:'Calle de ejemplo 456',note:'',status:'entregado',pay:'Transferencia',items:[it('trenzado',44)]},
