@@ -18,9 +18,19 @@ function seed(){
     ['jean','Mocasín Jean','Mocasines','Denim azul con vivos naranja','photo:mocasin-jean',104900,''],
     ['trenzado','Zapato Trenzado Natural','Zapatos','Cuero trenzado, color natural','photo:trenzado',119900,''],
     ['detroit','Suecos Detroit','Suecos','Modelo Detroit','photo:detroit',94900,''],
+    ['botineta-chelsea','Botineta Chelsea','Botas','Cuero marrón oscuro con elásticos laterales','photo:botineta-chelsea',129900,''],
+    ['derby-bicolor','Derby Bicolor','Zapatos','Cuero azul marino con puntera cognac','photo:derby-bicolor',134900,''],
+    ['oliva','Mocasín Oliva','Mocasines','Tela verde oliva con vivos de cuero','photo:mocasin-oliva',99900,''],
+    ['trenzado-negro','Zapato Trenzado Negro','Zapatos','Cuero trenzado negro','photo:trenzado-negro',119900,''],
+    ['gamuza-azul','Mocasín Gamuza Azul','Mocasines','Gamuza azul marino con vivo de cuero','photo:mocasin-gamuza-azul',109900,''],
+    ['estribo-marron','Mocasín Estribo Marrón','Mocasines','Cuero marrón con estribo plateado','photo:mocasin-estribo-marron',124900,''],
+    ['oxford-charol','Oxford Charol','Zapatos','Charol negro con puntera','photo:oxford-charol',139900,''],
+    ['derby-cognac','Derby Cognac','Zapatos','Cuero cognac liso, cordones encerados','photo:derby-cognac',119900,''],
+    ['borla-bordo','Mocasín Borla Bordó','Mocasines','Cuero bordó con borlas','photo:mocasin-borla-bordo',114900,''],
+    ['borla-marron','Mocasín Borla Marrón','Mocasines','Cuero marrón con borlas y vivo crema','photo:mocasin-borla-marron',114900,''],
   ];
   const products=P.map(([id,name,c,desc,img,price,tag])=>({id,name,cat:c,desc,img,price,tag,featured:tag==='Destacado',active:true}));
-  const ST={frankie:[2,3,4,3,3,2,0],'borla-verde':[3,4,5,4,3,2,1],'bit-azul':[2,3,4,3,2,0,0],'bit-negro':[4,5,3,4,3,2,1],gris:[3,2,4,5,3,2,2],arena:[2,3,3,4,2,1,0],jean:[0,2,3,3,4,2,1],trenzado:[1,2,3,3,2,1,0],detroit:[2,3,4,4,3,2,1]};
+  const ST={frankie:[2,3,4,3,3,2,0],'borla-verde':[3,4,5,4,3,2,1],'bit-azul':[2,3,4,3,2,0,0],'bit-negro':[4,5,3,4,3,2,1],gris:[3,2,4,5,3,2,2],arena:[2,3,3,4,2,1,0],jean:[0,2,3,3,4,2,1],trenzado:[1,2,3,3,2,1,0],detroit:[2,3,4,4,3,2,1],'botineta-chelsea':[2, 3, 4, 3, 3, 2, 1],'derby-bicolor':[2, 3, 3, 4, 3, 1, 0],'oliva':[3, 3, 4, 3, 2, 2, 1],'trenzado-negro':[1, 2, 3, 3, 2, 0, 0],'gamuza-azul':[2, 4, 3, 4, 3, 2, 1],'estribo-marron':[3, 2, 4, 3, 3, 1, 2],'oxford-charol':[0, 2, 3, 4, 2, 2, 1],'derby-cognac':[2, 3, 3, 3, 4, 2, 0],'borla-bordo':[3, 3, 2, 4, 3, 1, 1],'borla-marron':[2, 4, 4, 3, 2, 2, 0]};
   products.forEach(p=>{p.stock={};SIZES.forEach((t,k)=>{p.stock[t]=ST[p.id][k]})});
   const now=Date.now(),H=36e5;
   const it=(id,t,q=1)=>{const p=products.find(x=>x.id===id);return{id,name:p.name,t,qty:q,price:p.price}};
