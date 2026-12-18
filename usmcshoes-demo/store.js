@@ -29,7 +29,11 @@ function renderGrid(){
    :`<div class="none">No encontramos modelos con esos filtros.<br><button type="button" id="clear">Limpiar filtros</button></div>`;
 }
 function renderCount(){const n=cart.reduce((a,i)=>a+i.qty,0);$$('.js-n').forEach(e=>e.textContent=n);$('#fab').hidden=false}
+let formKeep=null;
+function keepForm(){const f=$('#co');if(!f)return;formKeep={mode:f.mode.value,name:f.name.value,phone:f.phone.value,address:f.address.value,note:f.note.value}}
+function restoreForm(){const f=$('#co');if(!f||!formKeep)return;f.mode.value=formKeep.mode;f.name.value=formKeep.name;f.phone.value=formKeep.phone;f.address.value=formKeep.address;f.note.value=formKeep.note;updTotals()}
 function renderDrawer(){
+  if(!lastOrder)keepForm();
   const d=$('#drawer');
   if(lastOrder){
     const o=lastOrder,wa=String(db.settings.wa||'').replace(/\D/g,'');
@@ -46,17 +50,23 @@ function renderDrawer(){
     <label class="f" id="addr" hidden>Dirección de entrega<input name="address" autocomplete="street-address" maxlength="120"></label>
     <label class="f">Aclaraciones (opcional)<textarea name="note" maxlength="300"></textarea></label>
     <div class="sum"><div><span>Subtotal</span><span>${money(sub)}</span></div><div id="shl" hidden><span>Envío</span><span id="shv"></span></div><div class="tot"><span>Total</span><span id="tv">${money(sub)}</span></div></div>
+    <p class="hint" id="fs" hidden></p>
     <button class="btn" type="submit">Confirmar pedido</button><p class="hint" style="margin-top:10px;text-align:center">Todavía no pagás nada: te confirmamos disponibilidad y coordinamos.</p>
   </form>`:`<div class="empty">Tu pedido está vacío.<br>Elegí un talle en cualquier modelo para sumarlo.</div>`}</div>`;
+  restoreForm();
 }
 function updTotals(){
   const f=$('#co');if(!f)return;const m=f.mode.value,s=shipping(m);
   $('#addr').hidden=m!=='Envío';$('#shl').hidden=m!=='Envío';
   $('#shv').textContent=s?money(s):(+db.settings.freeFrom?'Gratis':'A coordinar');
   $('#tv').textContent=money(subtotal()+s);
+  const ff=+db.settings.freeFrom||0,fs=$('#fs');
+  if(fs){const miss=ff-subtotal();fs.hidden=!(m==='Envío'&&ff&&miss>0&&+db.settings.shipping>0);fs.textContent=`Sumá ${money(miss)} más y el envío es gratis.`}
 }
-function openCart(){lastOrder=null;renderDrawer();$('#drawer').classList.add('on');$('#scrim').classList.add('on');$('#drawer').setAttribute('aria-hidden','false');document.body.style.overflow='hidden'}
-function closeCart(){lastOrder=null;$('#drawer').classList.remove('on');$('#scrim').classList.remove('on');$('#drawer').setAttribute('aria-hidden','true');document.body.style.overflow=''}
+let lastFocus=null;
+function openCart(){lastFocus=document.activeElement;lastOrder=null;renderDrawer();const d=$('#drawer');d.inert=false;d.classList.add('on');$('#scrim').classList.add('on');d.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';setTimeout(()=>d.querySelector('[data-close]')?.focus(),50)}
+function closeCart(){const d=$('#drawer'),was=d.classList.contains('on');lastOrder=null;d.classList.remove('on');$('#scrim').classList.remove('on');d.setAttribute('aria-hidden','true');d.inert=true;document.body.style.overflow='';if(was&&lastFocus&&lastFocus.focus)lastFocus.focus()}
+$('#drawer').inert=true;
 function add(id,t,n=1){
   const p=prod(id),cur=cart.find(i=>i.id===id&&i.t===t);
   if(stockOf(p,t)<(cur?cur.qty:0)+n){toast('No hay más stock de ese talle');return false}
@@ -66,12 +76,12 @@ function add(id,t,n=1){
 }
 function openProduct(id){
   const p=prod(id);pmSel=null;const dlg=$('#pm');
-  const draw=()=>{dlg.innerHTML=`<div class="pm" style="position:relative"><button class="pm-x" type="button" data-pmclose aria-label="Cerrar">×</button>${photo(p)}<div class="pm-b"><span class="pill ${totalStock(p)?'ok':'bad'}" style="align-self:flex-start">${totalStock(p)?(p.tag||p.cat):'Agotado'}</span><h2>${esc(p.name)}</h2><div class="price">${money(p.price)}</div><p class="d">${esc(p.desc)}. ${esc(p.cat)}.</p><b style="font-size:14px;margin-top:6px">Elegí tu talle</b><div class="pm-sz">${SIZES.map(t=>{const s=stockOf(p,t)-inCart(id,t);return `<button type="button" data-pt="${t}" class="${pmSel===t?'on':''}" ${s>0?'':'disabled'}><b>${t}</b><small>${stockOf(p,t)===0?'Sin stock':s<=0?'En tu pedido':stockOf(p,t)<=2?'Últimos '+stockOf(p,t):'Disponible'}</small></button>`}).join('')}</div><button class="btn" type="button" data-pmadd ${pmSel?'':'disabled'} style="margin-top:8px">${pmSel?`Agregar talle ${pmSel}`:'Elegí un talle'}</button></div></div>`};
+  const draw=()=>{dlg.innerHTML=`<div class="pm" style="position:relative"><button class="pm-x" type="button" data-pmclose aria-label="Cerrar">×</button>${photo(p)}<div class="pm-b"><span class="pill ${totalStock(p)?'ok':'bad'}" style="align-self:flex-start">${totalStock(p)?(p.tag||p.cat):'Agotado'}</span><h2>${esc(p.name)}</h2><div class="price">${money(p.price)}</div><p class="d">${esc(p.desc)}. ${esc(p.cat)}.</p><b style="font-size:14px;margin-top:6px">Elegí tu talle</b><div class="pm-sz">${SIZES.map(t=>{const s=stockOf(p,t)-inCart(id,t);return `<button type="button" data-pt="${t}" class="${pmSel===t?'on':''}" ${s>0?'':'disabled'}><b>${t}</b><small>${stockOf(p,t)===0?'Sin stock':s<=0?'En tu pedido':stockOf(p,t)<=2?(stockOf(p,t)===1?'Último par':'Últimos '+stockOf(p,t)):'Disponible'}</small></button>`}).join('')}</div><button class="btn" type="button" data-pmadd ${pmSel?'':'disabled'} style="margin-top:8px">${pmSel?`Agregar talle ${pmSel}`:'Elegí un talle'}</button></div></div>`};
   dlg._draw=draw;dlg._id=id;draw();dlg.showModal();
 }
 function rerender(){
   renderChips();renderGrid();renderCount();
-  const s=db.settings;$('#foot-info').textContent=`${s.name} · ${s.address}${s.hours?' · '+s.hours:''}`;
+  const s=db.settings;$('#foot-info').textContent=[s.name,s.address,s.hours].filter(Boolean).join(' · ');
   const sel=$('#talle-filter');if(sel.options.length<2)SIZES.forEach(t=>sel.add(new Option(t,t)));
   if($('#pm').open&&$('#pm')._draw)$('#pm')._draw();
   if($('#drawer').classList.contains('on')&&!lastOrder&&!document.activeElement?.closest?.('#co'))renderDrawer();
@@ -93,17 +103,18 @@ document.addEventListener('click',e=>{
   else if(e.target===$('#pm')){$('#pm').close()}
 });
 document.addEventListener('change',e=>{if(e.target.name==='mode')updTotals()});
+document.addEventListener('input',e=>{if(e.target.closest&&e.target.closest('#co'))e.target.style.borderColor=''});
 document.addEventListener('submit',e=>{
   if(e.target.id!=='co')return;e.preventDefault();
   const f=e.target,v=n=>f[n].value.trim();
   const mode=f.mode.value;let bad=null;
   if(v('name').length<3)bad=f.name;else if(v('phone').replace(/\D/g,'').length<8)bad=f.phone;else if(mode==='Envío'&&v('address').length<5)bad=f.address;
-  if(bad){bad.focus();bad.style.borderColor='var(--bad)';toast('Revisá los datos marcados');return}
+  if(bad){bad.focus();bad.style.borderColor='var(--bad)';toast(bad===f.name?'Escribí tu nombre y apellido':bad===f.phone?'Escribí un teléfono para poder contactarte':'Escribí la dirección de entrega');return}
   cleanCart();if(!cart.length){toast('Tu pedido quedó vacío');return}
   const ship=shipping(mode),items=cart.map(i=>({id:i.id,name:prod(i.id).name,t:i.t,qty:i.qty,price:prod(i.id).price}));
   const id=Math.max(999,...db.orders.map(o=>o.id))+1;
   const o={id,ts:Date.now(),name:v('name'),phone:v('phone'),mode,address:mode==='Envío'?v('address'):'',note:v('note'),status:'nuevo',items,shipping:ship,total:items.reduce((a,i)=>a+i.price*i.qty,0)+ship};
-  db.orders.push(o);save();cart=[];saveCart();lastOrder=o;renderDrawer();rerender();
+  db.orders.push(o);save();cart=[];saveCart();formKeep=null;lastOrder=o;renderDrawer();rerender();
 });
 $('#q').addEventListener('input',e=>{query=e.target.value;renderGrid()});
 $('#talle-filter').addEventListener('change',e=>{talle=e.target.value;renderGrid()});

@@ -5,19 +5,23 @@ let tab='resumen',oview='nuevo',pq='',editing=null;
 const ses=()=>sessionStorage.getItem('usmc-admin')==='1';
 const orderTotal=o=>o.total??(o.items.reduce((a,i)=>a+i.price*i.qty,0)+(o.shipping||0));
 const fdate=ts=>new Date(ts).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-const waNum=p=>{p=String(p||'').replace(/\D/g,'').replace(/^0+/,'');return p.startsWith('54')?p:'549'+p.replace(/^15/,'')};
+const waNum=p=>{p=String(p||'').replace(/\D/g,'').replace(/^0+/,'');if(p.startsWith('54'))return p;p=p.replace(/^(\d{2,4})15(\d{6,7})$/,'$1$2');return '549'+p};
 const nNew=()=>db.orders.filter(o=>o.status==='nuevo').length;
 const TABS=[['resumen','Resumen'],['pedidos','Pedidos'],['productos','Productos'],['stock','Stock por talle'],['ajustes','Ajustes']];
 
 function route(){
-  const on=location.hash==='#admin';
+  const on=location.hash==='#admin';seen=nNew();
   $('#shop').hidden=on;root.hidden=!on;document.body.style.overflow=on?'hidden':'';
   if(on){closeCartSafe();draw()}else{try{rerender()}catch{}}
+  title();
 }
 function closeCartSafe(){try{closeCart()}catch{}}
 addEventListener('hashchange',route);
 const oldRerender=window.rerender;
-window.rerender=function(){oldRerender();if(!root.hidden&&ses()&&!document.activeElement?.closest?.('#admin input,#admin textarea,#admin select'))draw()};
+let seen=nNew();
+window.rerender=function(){oldRerender();const n=nNew();if(!root.hidden&&ses()){if(n>seen)toast('🔔 Llegó un pedido nuevo');if(!document.activeElement?.closest?.('#admin input,#admin textarea,#admin select'))draw()}seen=n;title()};
+const baseTitle=document.title;
+function title(){const n=nNew();document.title=!root.hidden&&ses()?(n?`(${n}) `:'')+'Panel · '+db.settings.name:baseTitle}
 
 function draw(){
   if(!ses()){root.innerHTML=`<div class="ad-login"><form class="ad-card" id="lg"><a class="logo" href="#inicio"><b>USMC</b><span>SHOES</span></a><h1>Panel de administración</h1><p>Ingresá con tu PIN para gestionar productos, stock y pedidos.</p><span class="demo-pill">Demo · el PIN es ${esc(db.settings.pin)}</span><label class="f">PIN<input name="pin" type="password" inputmode="numeric" autocomplete="off" autofocus></label><button class="btn" style="margin-top:14px">Entrar</button><p class="hint" style="margin-top:12px"><a href="#inicio" style="text-decoration:underline">← Volver a la tienda</a></p></form></div>`;return}
@@ -51,7 +55,7 @@ function pedidos(){
     <div class="meta">${o.mode==='Envío'?'🚚 Envío a '+esc(o.address):'🏬 Retira en el local'}${o.note?`<br>📝 ${esc(o.note)}`:''}</div>
     <div class="ord-h" style="margin-top:10px;align-items:center"><span class="tt">Total ${money(orderTotal(o))}</span></div>
     <div class="acts">${o.status==='nuevo'?`<button class="btn sm" data-ost="${o.id}" data-s="confirmado">Confirmar y descontar stock</button>`:''}${o.status==='confirmado'?`<button class="btn sm" data-ost="${o.id}" data-s="entregado">Marcar entregado</button>`:''}<a class="btn ghost sm" target="_blank" rel="noopener" href="${wa}">WhatsApp</a>${o.status==='nuevo'||o.status==='confirmado'?`<button class="btn bad sm" data-ost="${o.id}" data-s="cancelado">Cancelar</button>`:''}</div></div>`};
-  return `<h2>Pedidos</h2><p class="sub">Los pedidos de la tienda llegan acá. Al confirmar, el stock se descuenta solo.</p>
+  return `<h2>Pedidos</h2><p class="sub">Los pedidos de la tienda llegan acá. Al confirmar, el stock se descuenta solo (hasta entonces el talle sigue visible para otros clientes).</p>
   <div class="seg2">${[['nuevo','Nuevos'],['confirmado','Confirmados'],['historial','Historial']].map(([k,l])=>`<button type="button" data-ov="${k}" class="${oview===k?'on':''}">${l} (${c(k)})</button>`).join('')}</div>
   ${list.map(card).join('')||'<div class="panel"><p class="hint">No hay pedidos en esta lista.</p></div>'}`;
 }

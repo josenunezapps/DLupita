@@ -27,12 +27,12 @@ function seed(){
   const it=(id,t,q=1)=>{const p=products.find(x=>x.id===id);return{id,name:p.name,t,qty:q,price:p.price}};
   const orders=[
     {id:1004,ts:now-0.4*H,name:'Camila Rojas',phone:'2901 555 0142',mode:'Retiro',address:'',note:'Paso después de las 18.',status:'nuevo',items:[it('frankie',38),it('fae',37)]},
-    {id:1003,ts:now-5*H,name:'Lucía Ferreyra',phone:'2901 555 0177',mode:'Envío',address:'Av. Maipú 1234, Ushuaia',note:'',status:'confirmado',items:[it('mocasines-2',39)]},
+    {id:1003,ts:now-5*H,name:'Lucía Ferreyra',phone:'2901 555 0177',mode:'Envío',address:'Calle de ejemplo 123',note:'',status:'confirmado',items:[it('mocasines-2',39)]},
     {id:1002,ts:now-27*H,name:'Martín Quiroga',phone:'2901 555 0119',mode:'Retiro',address:'',note:'',status:'entregado',items:[it('zapatos-2',41),it('suecos-1',40)]},
-    {id:1001,ts:now-52*H,name:'Sofía Vera',phone:'2901 555 0163',mode:'Envío',address:'Kuanip 88, Ushuaia',note:'',status:'entregado',items:[it('zapatillas-4',36)]},
+    {id:1001,ts:now-52*H,name:'Sofía Vera',phone:'2901 555 0163',mode:'Envío',address:'Calle de ejemplo 456',note:'',status:'entregado',items:[it('zapatillas-4',36)]},
     {id:1000,ts:now-75*H,name:'Nicolás Paz',phone:'2901 555 0190',mode:'Retiro',address:'',note:'',status:'cancelado',items:[it('detroit',40)]},
   ];
-  return{v:2,products,orders,settings:{name:'Usmcshoes',wa:'',address:'Ushuaia, Tierra del Fuego',hours:'Lun a Sáb 10 a 13 y 16 a 20',shipping:3500,freeFrom:150000,pin:'1234'}};
+  return{v:2,products,orders,settings:{name:'Usmcshoes',wa:'',address:'',hours:'',shipping:3500,freeFrom:150000,pin:'1234'}};
 }
 let db;
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.v===2)return d}catch{}return seed()}
