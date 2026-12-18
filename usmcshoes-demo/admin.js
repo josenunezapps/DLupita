@@ -141,7 +141,7 @@ function paintEdit(){
   <label class="f">Categoría<input name="cat" list="cl" value="${esc(p.cat)}" required maxlength="30"><datalist id="cl">${cats.map(c=>`<option>${esc(c)}`).join('')}</datalist></label>
   <label class="f">Precio ($)<input name="price" type="number" min="0" step="100" value="${p.price}" required></label>
   <label class="f">Precio anterior (se muestra tachado)<input name="oldPrice" type="number" min="0" step="100" value="${p.oldPrice||''}" placeholder="Opcional"></label>
-  <label class="f">Etiqueta<select name="tag">${['','Nuevo','Destacado','Oferta','Foto real'].map(t=>`<option ${p.tag===t?'selected':''} value="${t}">${t||'Sin etiqueta'}</option>`).join('')}</select></label>
+  <label class="f">Etiqueta<select name="tag">${['','Nuevo','Destacado','Oferta'].map(t=>`<option ${p.tag===t?'selected':''} value="${t}">${t||'Sin etiqueta'}</option>`).join('')}</select></label>
   <label class="f full">Descripción<input name="desc" value="${esc(p.desc)}" maxlength="100"></label>
   <div class="f full"><span>Foto</span><div class="upl">${photo(p)}<div><label class="btn ghost sm" style="cursor:pointer">Subir foto<input type="file" id="pf" accept="image/*" hidden></label><p class="hint" style="margin-top:6px">Se achica sola para ahorrar espacio.</p></div></div></div></div>
   <div class="f" style="margin-top:14px"><span>Stock por talle</span><div class="stk">${SIZES.map(t=>`<label>${t}<input type="number" min="0" max="999" inputmode="numeric" name="s${t}" value="${stockOf(p,t)}"></label>`).join('')}</div></div>
