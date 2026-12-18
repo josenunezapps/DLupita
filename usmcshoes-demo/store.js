@@ -17,6 +17,7 @@ function renderChips(){
   const cats=['Todas',...new Set(active().map(p=>p.cat))];
   if(!cats.includes(category))category='Todas';
   $('#chips').innerHTML=cats.map(c=>`<button type="button" data-cat="${esc(c)}" class="${c===category?'on':''}" aria-pressed="${c===category}">${esc(c)}</button>`).join('');
+  const cs=$('#catsel');if(cs)cs.innerHTML=cats.map(c=>`<option value="${esc(c)}" ${c===category?'selected':''}>${c==='Todas'?'Todos los modelos':esc(c)}</option>`).join('');
 }
 function renderGrid(){
   const q=norm(query.trim());
@@ -27,7 +28,7 @@ function renderGrid(){
   $('#grid').innerHTML=rows.length?rows.map(p=>{
     const out=totalStock(p)===0;
     const tag=out?'<span class="tag out">Agotado</span>':p.tag?`<span class="tag">${esc(p.tag)}</span>`:offPct(p)?`<span class="tag off">-${offPct(p)}%</span>`:'';
-    return `<article class="card">${tag}<button class="open" type="button" data-open="${p.id}" aria-label="Ver ${esc(p.name)}">${photo(p)}</button><h3>${esc(p.name)}</h3><p class="d">${esc(p.desc)}</p><div class="price">${priceHtml(p)}</div><div class="sizes" aria-label="Talles de ${esc(p.name)}">${SIZES.map(t=>{const s=stockOf(p,t),left=s-inCart(p.id,t);return `<button type="button" data-add="${p.id}" data-t="${t}" class="${s>0&&s<=2?'low':''}" ${left>0?'':'disabled'} title="${s?(left>0?`Quedan ${s}`:'Ya sumaste todo el stock'):'Sin stock'}" aria-label="Agregar ${esc(p.name)}, talle ${t}${s?'':', sin stock'}">${t}</button>`}).join('')}</div></article>`}).join('')
+    return `<article class="card">${tag}<button class="open" type="button" data-open="${p.id}" aria-label="Ver ${esc(p.name)}">${photo(p)}</button><h3>${esc(p.name)}</h3><p class="d">${esc(p.desc)}</p><div class="price">${priceHtml(p)}</div><p class="tl">${(()=>{const av=SIZES.filter(t=>stockOf(p,t)>0);return av.length?`Talles ${av[0]}–${av[av.length-1]}`:'Sin stock'})()}</p><button type="button" class="pick" data-open="${p.id}">${out?'Avisame cuando llegue':'Elegir talle <span aria-hidden="true">→</span>'}</button></div></article>`}).join('')
    :`<div class="none">No encontramos modelos con esos filtros.<br><button type="button" id="clear">Limpiar filtros</button></div>`;
 }
 function renderCount(){const n=cart.reduce((a,i)=>a+i.qty,0);$$('.js-n').forEach(e=>e.textContent=n);$('#fab').hidden=false}
@@ -114,7 +115,7 @@ document.addEventListener('click',e=>{
   else if(b=g('[data-q]')){const i=cart[+b.dataset.q];if(i){i.qty+=+b.dataset.d;if(i.qty<=0)cart.splice(+b.dataset.q,1);saveCart();renderDrawer();rerender()}}
   else if(e.target===$('#pm')){$('#pm').close()}
 });
-document.addEventListener('change',e=>{if(e.target.name==='mode')updTotals()});
+document.addEventListener('change',e=>{if(e.target.name==='mode')updTotals();if(e.target.id==='catsel'){category=e.target.value;rerender()}});
 document.addEventListener('input',e=>{if(e.target.closest&&e.target.closest('#co'))e.target.style.borderColor=''});
 document.addEventListener('submit',e=>{
   if(e.target.id==='wf'){e.preventDefault();const f=e.target,id=$('#pm')._id;
