@@ -173,4 +173,12 @@ assert.ok(!r.top.some(p => ['Fantasma', 'Premio'].includes(p.name)), 'no cuenta 
 assert.equal(r.byDay.length, 30); assert.equal(r.byDay.reduce((n, d) => n + d.total, 0), 50000); assert.equal(r.byDay.reduce((n, d) => n + d.orders, 0), 4);
 assert.equal(r.byHour.reduce((a, b) => a + b, 0), 4); assert.equal(r.byWeekday.reduce((a, b) => a + b, 0), 4);
 setSettings({ plan: 'base' }); assert.equal((await call('GET', 'admin/report/sales')).status, 403);
+
+// ---------- transferencia al alias ----------
+setSettings({ plan: 'base', mpAlias: '' });
+r = await order({ pay: 'transfer' }); assert.equal(r.transfer, false, 'sin alias no hay transferencia');
+setSettings({ mpAlias: 'brasero.mp' });
+r = await order({ pay: 'transfer' }); assert.equal(r.transfer, true); assert.equal(r.alias, 'brasero.mp');
+assert.equal(sqlite.prepare('SELECT pay, paid_at FROM orders WHERE id = ?').get(r.id).pay, 'transfer'); assert.equal(sqlite.prepare('SELECT paid_at FROM orders WHERE id = ?').get(r.id).paid_at, null, 'no queda cobrado hasta que el local lo marque');
+t = await call('GET', 'track/' + r.track, null, false); assert.equal(t.transfer, true); assert.equal(t.alias, 'brasero.mp');
 console.log('✓ Agotado, seguimiento, push, Mercado Pago e informe de ventas: pruebas pasaron');

@@ -173,12 +173,13 @@ async function api(req, env, url, ctx) {
     const total = items.reduce((a, x) => a + x.price * x.qty, 0) + (delivery || 0);
     // pago online con Mercado Pago (plan Pro): el envío tiene que tener precio fijo y el comercio, el cobro configurado
     const online = o.pay === 'mp';
+    const transfer = o.pay === 'transfer' && !!String(st.mpAlias || '').trim();   // transferencia al alias del local: se cobra a mano
     if (online && !(planOf(st) === 'pro' && await getToken(env.DB))) fail(400, 'El pago online no está disponible en este local.');
     if (online && mode === 'Delivery' && delivery === null) fail(400, 'Para pagar online el envío tiene que tener precio fijo. Elegí otra forma de pago.');
     if (online && total <= 0) fail(400, 'No hay nada para cobrar online.');
     const track = trackToken();
     const res = await env.DB.prepare('INSERT INTO orders (created, name, phone, mode, address, notes, items, total, delivery, club_cid, reward, track, pay) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
-      .bind(now(), name, phone, mode, mode === 'Delivery' ? address : '', notes, JSON.stringify(items), total, mode === 'Delivery' ? delivery : 0, prep?.customer.id || null, prep?.reward ? 1 : 0, track, online ? 'mp' : '').first();
+      .bind(now(), name, phone, mode, mode === 'Delivery' ? address : '', notes, JSON.stringify(items), total, mode === 'Delivery' ? delivery : 0, prep?.customer.id || null, prep?.reward ? 1 : 0, track, online ? 'mp' : transfer ? 'transfer' : '').first();
     const club = await afterOrder(env.DB, prep, res.id);
     await env.DB.batch([env.DB.prepare('INSERT INTO attempts (ip, at) VALUES (?, ?)').bind(ip, now()), env.DB.prepare('DELETE FROM attempts WHERE at < ?').bind(since), env.DB.prepare('DELETE FROM orders WHERE created < ?').bind(now() - ORDER_DAYS * 86400000)]);
     let payUrl = '';
@@ -189,7 +190,7 @@ async function api(req, env, url, ctx) {
       // aviso al celular del comerciante (los pedidos con pago online avisan cuando se acredita el pago)
       await later(ctx, pushAll(env.DB, { title: `🍔 Nuevo pedido #${res.id}`, body: `${name} · ${money(total)} · ${mode}`, url: '/panel/#admin', tag: 'pedido-' + res.id }));
     }
-    return json(req, { id: res.id, track, payUrl, total, delivery: mode === 'Delivery' ? delivery : 0, whatsapp: st.whatsappOrders !== false, club });
+    return json(req, { id: res.id, track, payUrl, transfer, alias: transfer ? String(st.mpAlias).trim() : '', total, delivery: mode === 'Delivery' ? delivery : 0, whatsapp: st.whatsappOrders !== false, club });
   }
 
   // seguimiento del pedido para el cliente: el link con su código secreto, sin datos personales
@@ -199,7 +200,7 @@ async function api(req, env, url, ctx) {
     const o = await env.DB.prepare('SELECT id, created, status, mode, total, delivery, items, paid_at, pay, confirmed_at, done_at FROM orders WHERE track = ?').bind(t).first();
     if (!o) fail(404, 'No encontramos ese pedido. Puede que ya haya pasado mucho tiempo.');
     const st = JSON.parse((await env.DB.prepare('SELECT data FROM settings WHERE id = 1').first())?.data || '{}');
-    return json(req, { id: o.id, created: o.created, status: o.status, mode: o.mode, total: o.total, delivery: o.delivery, paid: !!o.paid_at, online: o.pay === 'mp', confirmedAt: o.confirmed_at, doneAt: o.done_at,
+    return json(req, { id: o.id, created: o.created, status: o.status, mode: o.mode, total: o.total, delivery: o.delivery, paid: !!o.paid_at, online: o.pay === 'mp', transfer: o.pay === 'transfer', alias: o.pay === 'transfer' ? (st.mpAlias || '') : '', confirmedAt: o.confirmed_at, doneAt: o.done_at,
       items: JSON.parse(o.items).map(i => ({ name: i.name, variant: i.variant, qty: i.qty, reward: !!i.reward })), phone: st.phone || '', address: st.address || '' });
   }
 
