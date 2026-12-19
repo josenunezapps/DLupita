@@ -12,7 +12,8 @@
 //            PUT  /api/admin/stock    {id,size,qty}   PUT /api/admin/active {id,active}
 //            POST /api/admin/prices   {updates:[{id,price}]}
 //            PUT  /api/admin/settings {settings}      POST /api/admin/password {current,next}
-//            PUT  /api/admin/order/:id {status}       PUT /api/admin/wait/:id
+//            PUT  /api/admin/order/:id {status}       DELETE /api/admin/order/:id (entregado/cancelado)
+//            PUT  /api/admin/wait/:id
 
 const SESSION_DAYS = 30;
 const MAX_ATTEMPTS = 8;          // intentos de ingreso fallidos por IP cada 15 minutos
@@ -293,6 +294,14 @@ async function api(req, env, url) {
     }
     stmts.push(env.DB.prepare('UPDATE usmc_orders SET status = ? WHERE id = ? AND status = ?').bind(status, id, o.status));
     await env.DB.batch(stmts);
+    return json(req, { ok: true });
+  }
+
+  if (m === 'DELETE' && path.startsWith('admin/order/')) {
+    const id = Number(path.slice('admin/order/'.length));
+    if (!Number.isSafeInteger(id)) fail(400, 'Datos inválidos.');
+    const r = await env.DB.prepare("DELETE FROM usmc_orders WHERE id = ? AND status IN ('entregado', 'cancelado')").bind(id).run();
+    if (!r.meta.changes) fail(409, 'Solo se pueden borrar pedidos entregados o cancelados.');
     return json(req, { ok: true });
   }
 

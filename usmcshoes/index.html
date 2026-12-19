@@ -9,6 +9,9 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f7a5c'/%3E%3Ctext x='32' y='42' font-family='Arial' font-weight='800' font-size='28' text-anchor='middle' fill='white'%3EU%3C/text%3E%3C/svg%3E">
 <meta property="og:title" content="Usmcshoes | Calzado para caballeros hecho a mano">
 <meta property="og:description" content="Elegí tu modelo, mirá los talles disponibles y hacé tu pedido.">
+<meta property="og:image" content="https://zenix.com.ar/usmcshoes/img/hero.webp">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -231,6 +234,7 @@ table.mat{border-collapse:collapse;width:100%;min-width:620px;font-size:14px}
 .ed-b{padding:6px 22px 18px;overflow:auto}
 .ed-f{display:flex;gap:10px;padding:14px 22px;border-top:1px solid var(--line);background:#fafbfc}
 .ed-f .btn{width:auto;flex:1}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.th{position:relative;width:84px;height:84px;border-radius:12px;overflow:hidden;background:#f0f0ee;flex:none}.th img{width:100%;height:100%;object-fit:cover}.th.add{display:flex;align-items:center;justify-content:center;border:1.5px dashed #b8bec6;color:var(--muted);font-size:13px;font-weight:700;cursor:pointer;background:#fff}.thb{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;background:rgba(0,0,0,.55);color:#fff;font-size:11px;padding:2px 4px}.thb button{color:#fff;background:none;border:0;font-size:15px;line-height:1;padding:2px 4px;cursor:pointer}.thb span{padding:2px 0}
 .upl{display:flex;gap:12px;align-items:center;margin-top:6px}.upl .photo{width:84px;height:84px;border-radius:12px;flex:none}
 .note{background:#eef6ff;border:1px solid #cfe3fb;color:#1d4e89;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.5;margin-bottom:16px}
 
@@ -400,6 +404,7 @@ async function refresh(){
   window.rerender&&window.rerender();
 }
 async function act(fn,okMsg){lastSig='';pending++;try{await fn();if(okMsg)toast(okMsg)}catch(e){toast(e.message)}finally{pending--}await refresh()}
+function beep(){try{const A=window.AudioContext||window.webkitAudioContext,c=new A(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.type='sine';o.frequency.value=880;g.gain.setValueAtTime(.001,c.currentTime);g.gain.exponentialRampToValueAtTime(.25,c.currentTime+.02);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.5);o.start();o.stop(c.currentTime+.5);if(navigator.vibrate)navigator.vibrate(200)}catch{}}
 const stT={};
 function queueStock(id,size,qty){const k=id+'|'+size;if(stT[k])clearTimeout(stT[k]);else pending++;stT[k]=setTimeout(async()=>{delete stT[k];try{await api('admin/stock',{method:'PUT',body:{id,size,qty}})}catch(e){toast(e.message)}finally{pending--;if(!pending)refresh()}},500)}
 setInterval(()=>{if(!document.hidden)refresh()},15000);
@@ -584,14 +589,14 @@ const TABS=[['resumen','Resumen'],['pedidos','Pedidos'],['clientes','Clientes'],
 function route(){
   const on=location.hash==='#admin';seen=nNew();
   $('#shop').hidden=on;root.hidden=!on;document.body.style.overflow=on?'hidden':'';
-  if(on){closeCartSafe();draw();refresh()}else{try{rerender()}catch{}}
+  if(on){if(!document.querySelector('link[rel=manifest]')){const l=document.createElement('link');l.rel='manifest';l.href='manifest-panel.webmanifest';document.head.appendChild(l);const a=document.createElement('link');a.rel='apple-touch-icon';a.href='img/icon-192.png';document.head.appendChild(a)}closeCartSafe();draw();refresh()}else{try{rerender()}catch{}}
   title();
 }
 function closeCartSafe(){try{closeCart()}catch{}}
 addEventListener('hashchange',route);
 const oldRerender=window.rerender;
 let seen=nNew();window.__syncSeen=()=>{seen=nNew()};
-window.rerender=function(){oldRerender();const n=nNew();if(!root.hidden&&ses()){if(n>seen)toast('🔔 Llegó un pedido nuevo');if(!document.activeElement?.closest?.('#admin input,#admin textarea,#admin select'))draw()}seen=n;title()};
+window.rerender=function(){oldRerender();const n=nNew();if(!root.hidden&&ses()){if(n>seen){toast('🔔 Llegó un pedido nuevo');beep()}if(!document.activeElement?.closest?.('#admin input,#admin textarea,#admin select'))draw()}seen=n;title()};
 const baseTitle=document.title;
 function title(){const n=nNew();document.title=!root.hidden&&ses()?(n?`(${n}) `:'')+'Panel · '+db.settings.name:baseTitle}
 
@@ -617,11 +622,12 @@ function resumen(){
   const days=[...Array(7)].map((_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-6+i);return d});
   const cnt=days.map(d=>live.filter(o=>o.ts>=d.getTime()&&o.ts<d.getTime()+864e5).length),mx=Math.max(1,...cnt);
   const recent=db.orders.slice().sort((a,b)=>b.ts-a.ts).slice(0,4);
+  const sm=new Map();sold.forEach(o=>o.items.forEach(i=>sm.set(i.name,(sm.get(i.name)||0)+i.qty)));const top=[...sm].sort((a,b)=>b[1]-a[1]).slice(0,5);
   return `<h2>Resumen</h2><p class="sub">Lo importante de tu tienda, de un vistazo.</p>
   <div class="kpis"><div class="kpi ${nNew()?'al':''}"><small>Pedidos nuevos</small><b>${nNew()}</b></div><div class="kpi"><small>Ventas confirmadas</small><b>${money(sold.reduce((a,o)=>a+orderTotal(o),0))}</b></div><div class="kpi"><small>Productos activos</small><b>${db.products.filter(p=>p.active!==false).length}<span style="font-size:14px;color:var(--muted);font-weight:600"> / ${db.products.length}</span></b></div><div class="kpi ${lowN?'al':''}"><small>Talles por agotarse</small><b>${lowN}</b></div></div>
   <div class="two"><div class="panel"><h3>Pedidos de los últimos 7 días</h3><div class="bars">${cnt.map((c,i)=>`<div><b>${c||''}</b><i style="height:${c/mx*100}%"></i>${days[i].toLocaleDateString('es-AR',{weekday:'short'}).replace('.','')}</div>`).join('')}</div></div>
   <div class="panel"><h3>Stock bajo (${lowN} por agotarse)</h3><div class="low-list">${low.slice(0,7).map(x=>`<div><span>${esc(x.p.name)} · talle ${x.t}</span><span class="pill ${x.s?'warn':'bad'}">${x.s?`Quedan ${x.s}`:'Agotado'}</span></div>`).join('')||'<p class="hint">Todo con stock suficiente.</p>'}</div><button class="btn ghost sm" style="margin-top:12px" data-tab="stock">Ir a stock por talle</button></div></div>
-  <div class="panel"><h3>Últimos pedidos</h3><div class="low-list">${recent.map(o=>`<div><span><b>#${o.id}</b> · ${esc(o.name)} <small style="color:var(--muted)">${fdate(o.ts)}</small></span><span>${money(orderTotal(o))} <span class="pill ${o.status}">${o.status}</span></span></div>`).join('')}</div><button class="btn ghost sm" style="margin-top:12px" data-tab="pedidos">Ver todos los pedidos</button></div>`;
+  <div class="panel"><h3>Últimos pedidos</h3><div class="low-list">${recent.map(o=>`<div><span><b>#${o.id}</b> · ${esc(o.name)} <small style="color:var(--muted)">${fdate(o.ts)}</small></span><span>${money(orderTotal(o))} <span class="pill ${o.status}">${o.status}</span></span></div>`).join('')}</div><button class="btn ghost sm" style="margin-top:12px" data-tab="pedidos">Ver todos los pedidos</button></div>${top.length?`<div class="panel"><h3>Más vendidos</h3><div class="low-list">${top.map(([n,q])=>`<div><span>${esc(n)}</span><span>${q} ${q===1?'par':'pares'}</span></div>`).join('')}</div></div>`:''}`;
 }
 
 const groups={nuevo:['nuevo'],confirmado:['confirmado'],historial:['entregado','cancelado']};
@@ -635,7 +641,7 @@ function olist(){
     <ul>${o.items.map(i=>`<li><span>${i.qty} × ${esc(i.name)} · talle ${i.t}</span><span>${money(i.price*i.qty)}</span></li>`).join('')}${o.shipping?`<li><span>Envío</span><span>${money(o.shipping)}</span></li>`:''}</ul>
     <div class="meta">${o.mode==='Envío'?'🚚 Envío a '+esc(o.address):'🏬 Retira en el local'} · 💳 ${esc(o.pay||'Efectivo')}${o.note?`<br>📝 ${esc(o.note)}`:''}</div>
     <div class="ord-h" style="margin-top:10px;align-items:center"><span class="tt">Total ${money(orderTotal(o))}</span></div>
-    <div class="acts">${o.status==='nuevo'?`<button class="btn sm" data-ost="${o.id}" data-s="confirmado">Confirmar y descontar stock</button>`:''}${o.status==='confirmado'?`<button class="btn sm" data-ost="${o.id}" data-s="entregado">Marcar entregado</button>`:''}<a class="btn ghost sm" target="_blank" rel="noopener" href="${wa}">WhatsApp</a>${o.status==='nuevo'||o.status==='confirmado'?`<button class="btn bad sm" data-ost="${o.id}" data-s="cancelado">Cancelar</button>`:''}</div></div>`};
+    <div class="acts">${o.status==='nuevo'?`<button class="btn sm" data-ost="${o.id}" data-s="confirmado">Confirmar y descontar stock</button>`:''}${o.status==='confirmado'?`<button class="btn sm" data-ost="${o.id}" data-s="entregado">Marcar entregado</button>`:''}<a class="btn ghost sm" target="_blank" rel="noopener" href="${wa}">WhatsApp</a>${o.status==='nuevo'||o.status==='confirmado'?`<button class="btn bad sm" data-ost="${o.id}" data-s="cancelado">Cancelar</button>`:''}${o.status==='entregado'||o.status==='cancelado'?`<button class="btn ghost sm" data-odel="${o.id}">Borrar</button>`:''}</div></div>`};
   return list.map(card).join('')||'<div class="panel"><p class="hint">No hay pedidos en esta lista.</p></div>';
 }
 function pedidos(){
@@ -684,7 +690,7 @@ function ajustes(){
   <label class="f">Nota de pago (opcional)<input name="payNote" value="${esc(s.payNote)}" maxlength="90" placeholder="Titular, banco, etc."></label></div>
   <button class="btn" style="margin-top:16px;max-width:240px">Guardar ajustes</button></form>
   <div class="panel"><h3>Contraseña del panel</h3><form id="pwf" class="form-g"><label class="f">Contraseña actual<input name="current" type="password" autocomplete="current-password" required></label><label class="f">Contraseña nueva (mínimo 8)<input name="next" type="password" autocomplete="new-password" minlength="8" required></label><label class="f">Repetir contraseña nueva<input name="next2" type="password" autocomplete="new-password" minlength="8" required></label><div class="f full"><button class="btn sm" style="max-width:240px">Cambiar contraseña</button></div></form></div>
-  <div class="panel"><h3>Copia de seguridad</h3><p class="hint" style="margin-bottom:12px">Todo se guarda en el servidor y se ve igual desde cualquier celular o computadora.</p><div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost sm" type="button" id="exp">Descargar copia (JSON)</button></div></div>`;
+  <div class="panel"><h3>Copia de seguridad</h3><p class="hint" style="margin-bottom:12px">Todo se guarda en el servidor y se ve igual desde cualquier celular o computadora. Para tener el panel como una app en el celular: en Chrome, menú ⋮ → «Instalar app» o «Agregar a la pantalla de inicio».</p><div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost sm" type="button" id="exp">Descargar copia (JSON)</button></div></div>`;
 }
 
 /* ajuste masivo de precios */
@@ -715,7 +721,7 @@ function paintEdit(){
   <label class="f">Precio anterior (se muestra tachado)<input name="oldPrice" type="number" min="0" step="100" value="${p.oldPrice||''}" placeholder="Opcional"></label>
   <label class="f">Etiqueta<select name="tag">${['','Nuevo','Destacado','Oferta'].map(t=>`<option ${p.tag===t?'selected':''} value="${t}">${t||'Sin etiqueta'}</option>`).join('')}</select></label>
   <label class="f full">Descripción<input name="desc" value="${esc(p.desc)}" maxlength="100"></label>
-  <div class="f full"><span>Foto</span><div class="upl">${photo(p)}<div><label class="btn ghost sm" style="cursor:pointer">Subir foto<input type="file" id="pf" accept="image/*" hidden></label><p class="hint" style="margin-top:6px">Se achica sola para ahorrar espacio.</p></div></div></div></div>
+  <div class="f full"><span>Fotos (la primera es la que se ve en la tarjeta)</span><div class="thumbs">${(p.imgs||[]).map((u,i)=>`<div class="th"><img src="${esc(u)}" alt=""><div class="thb">${i?`<button type="button" data-mainimg="${i}" title="Hacer principal" aria-label="Hacer principal">★</button>`:'<span>Principal</span>'}<button type="button" data-rmimg="${i}" aria-label="Quitar foto">×</button></div></div>`).join('')}${(p.imgs||[]).length<6?`<label class="th add">+ Foto<input type="file" id="pf" accept="image/*" multiple hidden></label>`:''}</div><p class="hint" style="margin-top:6px">Se achican solas para ahorrar espacio. Hasta 6 fotos.</p></div></div>
   <div class="f" style="margin-top:14px"><span>Stock por talle</span><div class="stk">${SIZES.map(t=>`<label>${t}<input type="number" min="0" max="999" inputmode="numeric" name="s${t}" value="${stockOf(p,t)}"></label>`).join('')}</div></div>
   <label class="ck"><input type="checkbox" name="featured" ${p.featured?'checked':''}> Mostrar primero en el catálogo</label>
   <label class="ck"><input type="checkbox" name="active" ${p.active!==false?'checked':''}> Visible en la tienda</label></div>
@@ -732,6 +738,9 @@ document.addEventListener('click',e=>{
   else if(b=g('[data-ost]')){if(b.dataset.s==='cancelado'&&!confirm('¿Cancelar este pedido?'))return;setStatus(+b.dataset.ost,b.dataset.s)}
   else if(b=g('[data-act]')){const p=prod(b.dataset.act),v=p.active===false;p.active=v;$('#plist').innerHTML=plist();act(()=>api('admin/active',{method:'PUT',body:{id:p.id,active:v}}))}
   else if(b=g('[data-edit]')){openEdit(b.dataset.edit)}
+  else if(b=g('[data-rmimg]')){syncEd();editing.imgs.splice(+b.dataset.rmimg,1);paintEdit()}
+  else if(b=g('[data-mainimg]')){syncEd();const [x]=editing.imgs.splice(+b.dataset.mainimg,1);editing.imgs.unshift(x);paintEdit()}
+  else if(b=g('[data-odel]')){if(confirm('¿Borrar este pedido? No se puede deshacer.'))act(()=>api('admin/order/'+b.dataset.odel,{method:'DELETE'}),'Pedido borrado')}
   else if(g('[data-new]')){openEdit()}
   else if(g('[data-edclose]')){dlgEd().close()}
   else if(g('[data-price]')){openPrice()}
@@ -750,12 +759,13 @@ document.addEventListener('input',e=>{
   else if(e.target.closest('#pf2')){paPreview()}
   else if(e.target.dataset.sp){const p=prod(e.target.dataset.sp),v=Math.max(0,Math.min(999,parseInt(e.target.value)||0));p.stock[e.target.dataset.st]=v;queueStock(p.id,+e.target.dataset.st,v);e.target.className=v===0?'z':v<=2?'l':'';$('#tot-'+p.id).textContent=totalStock(p)}
 });
+function syncEd(){const f=document.getElementById('ef');if(!f)return;const k=Object.fromEntries(new FormData(f));Object.assign(editing,{name:k.name,cat:k.cat,price:+k.price||0,oldPrice:+k.oldPrice||0,desc:k.desc,tag:k.tag,featured:!!k.featured,active:!!k.active});SIZES.forEach(t=>editing.stock[t]=Math.max(0,parseInt(k['s'+t])||0))}
 document.addEventListener('change',async e=>{
-  if(e.target.id==='pf'&&e.target.files[0]){
-    const f=document.getElementById('ef');const keep=Object.fromEntries(new FormData(f));
-    try{editing.imgs=[await resizeImg(e.target.files[0]),...(editing.imgs||[]).slice(1)]}catch{toast('No se pudo leer esa imagen');return}
-    Object.assign(editing,{name:keep.name,cat:keep.cat,price:+keep.price||0,oldPrice:+keep.oldPrice||0,desc:keep.desc,tag:keep.tag,featured:!!keep.featured,active:!!keep.active});
-    SIZES.forEach(t=>editing.stock[t]=Math.max(0,parseInt(keep['s'+t])||0));paintEdit();
+  if(e.target.id==='pf'&&e.target.files.length){
+    syncEd();editing.imgs=editing.imgs||[];
+    for(const file of [...e.target.files]){if(editing.imgs.length>=6){toast('Máximo 6 fotos por modelo');break}
+      try{editing.imgs.push(await resizeImg(file))}catch{toast('No se pudo leer esa imagen')}}
+    paintEdit();
   }
 });
 document.addEventListener('change',e=>{if(e.target.closest&&e.target.closest('#pf2'))paPreview()});
