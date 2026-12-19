@@ -1,7 +1,7 @@
 {
  "name": "Panel Usmcshoes",
  "short_name": "Panel USMC",
- "start_url": "./#admin",
+ "start_url": "./?app=panel#admin",
  "scope": "./",
  "display": "standalone",
  "background_color": "#f3f4f6",
@@ -20,5 +20,6 @@
    "type": "image/png",
    "purpose": "any maskable"
   }
- ]
+ ],
+ "id": "./?app=panel"
 }

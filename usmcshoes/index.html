@@ -6,6 +6,8 @@
 <title>Usmcshoes | Calzado para caballeros hecho a mano</title>
 <meta name="description" content="Calzado para caballeros hecho a mano. Elegí tu modelo, mirá los talles disponibles y hacé tu pedido.">
 <meta name="theme-color" content="#0f7a5c">
+<link rel="manifest" href="manifest-tienda.webmanifest">
+<link rel="apple-touch-icon" href="img/icon-192.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f7a5c'/%3E%3Ctext x='32' y='42' font-family='Arial' font-weight='800' font-size='28' text-anchor='middle' fill='white'%3EU%3C/text%3E%3C/svg%3E">
 <meta property="og:title" content="Usmcshoes | Calzado para caballeros hecho a mano">
 <meta property="og:description" content="Elegí tu modelo, mirá los talles disponibles y hacé tu pedido.">
@@ -105,7 +107,7 @@ header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.96);backdro
 .step i{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--gl);color:var(--g);font-style:normal;font-weight:800}
 .step b{display:block;margin:12px 0 6px}.step p{font-size:14px;color:var(--muted);line-height:1.5}
 footer{background:#0f1a17;color:#a9b6b1;font-size:13px;padding:26px 0}
-footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}footer a{text-decoration:underline}
+footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}footer a{text-decoration:underline}footer .lnk{color:#cfe5dc;font-size:13px;text-decoration:underline;background:none}
 
 /* product modal */
 dialog{border:0;border-radius:18px;padding:0;max-width:min(860px,94vw);width:100%;box-shadow:0 30px 80px rgba(0,0,0,.3);overflow:hidden;margin:auto}
@@ -146,7 +148,7 @@ dialog::backdrop{background:rgba(10,20,16,.55)}
 .empty{padding:40px 10px;text-align:center;color:var(--muted);font-size:14px}
 .sum{padding:14px 0;display:grid;gap:6px;font-size:14px}.sum div{display:flex;justify-content:space-between}.sum .tot{font-weight:800;font-size:18px;padding-top:8px;border-top:1px solid var(--line)}
 .f{display:grid;align-content:start;gap:6px;margin-top:12px;font-size:13px;font-weight:600}
-.askd{max-width:min(380px,92vw)}.ask{padding:22px}.ask h3{font-size:18px;font-weight:800;letter-spacing:-.3px}.ask p{margin-top:8px;color:var(--muted);font-size:14.5px;line-height:1.5}.ask-b{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}.btn.danger{background:#c0392b}.f.hasEye{position:relative}.f.hasEye input{padding-right:46px}.eye{position:absolute;right:1px;bottom:1px;width:44px;height:42px;display:grid;place-items:center;color:#6b7480;border-radius:0 9px 9px 0}.eye svg{width:20px;height:20px}.eye[aria-pressed=true]{color:var(--g2)}.f input,.f textarea,.f select{border:1px solid #d5dae0;border-radius:10px;padding:11px 12px;font-size:15px;font-weight:400;background:#fff;width:100%}
+.askd{max-width:min(380px,92vw)}.ask{padding:22px}.ask h3{font-size:18px;font-weight:800;letter-spacing:-.3px}.ask p{margin-top:8px;color:var(--muted);font-size:14.5px;line-height:1.5}.ask-b.one{grid-template-columns:1fr}.ask-b{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}.btn.danger{background:#c0392b}.inst-btn{display:none;border:1px solid var(--g);color:var(--g2);background:#fff;border-radius:999px;padding:8px 12px;font-size:13px;font-weight:700;white-space:nowrap}html.can-install .inst-btn{display:inline-flex}html.can-install [data-install].btn{display:inline-flex}[data-install].btn{display:none}.pvd{max-width:min(640px,94vw);max-height:90vh;max-height:90dvh}.pv{padding:24px;overflow:auto;max-height:90vh;max-height:90dvh}.pv h2{font-size:22px;font-weight:800;letter-spacing:-.4px}.pv h3{font-size:15.5px;font-weight:800;margin:18px 0 4px}.pv p,.pv li{font-size:14.5px;line-height:1.55;color:#3a424c}.pv ul{padding-left:20px;margin:4px 0}.pv small{color:var(--muted)}.f.hasEye{position:relative}.f.hasEye input{padding-right:46px}.eye{position:absolute;right:1px;bottom:1px;width:44px;height:42px;display:grid;place-items:center;color:#6b7480;border-radius:0 9px 9px 0}.eye svg{width:20px;height:20px}.eye[aria-pressed=true]{color:var(--g2)}.f input,.f textarea,.f select{border:1px solid #d5dae0;border-radius:10px;padding:11px 12px;font-size:15px;font-weight:400;background:#fff;width:100%}
 .f textarea{resize:vertical;min-height:60px}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
 .seg label{position:relative;border:1px solid #d5dae0;border-radius:10px;padding:11px;text-align:center;font-size:14px;font-weight:600;cursor:pointer}
@@ -326,7 +328,7 @@ table.gt{border-collapse:collapse;width:100%;font-size:15px}.gt th,.gt td{paddin
   <a class="logo" href="#inicio"><b>USMC</b><span>SHOES</span></a>
   <nav class="menu"><a href="#inicio">Inicio</a><a href="#catalogo">Catálogo</a><a href="#como">Cómo comprar</a></nav>
   <button class="cart-btn" id="open-cart" type="button" aria-label="Abrir carrito"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l-1 12H7L6 7Z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg><span>Mi pedido</span><b class="js-n">0</b></button>
-  <a class="admin-link" href="#admin">Panel</a>
+  <button class="inst-btn" data-install type="button">⬇ Instalar app</button>
 </div></header>
 
 <section class="hero" id="inicio"><div class="wrap">
@@ -364,13 +366,14 @@ table.gt{border-collapse:collapse;width:100%;font-size:15px}.gt th,.gt td{paddin
   </div>
 </div></section>
 
-<footer><div class="wrap"><span id="foot-info"></span><span>Demo personalizada · Fotos y precios del catálogo de Usmcshoes · Algunos talles son de ejemplo · Los pedidos de prueba no se envían a ningún lado</span></div></footer>
+<footer><div class="wrap"><span id="foot-info"></span><button class="lnk" type="button" data-priv>Privacidad y cookies</button><span>Demo personalizada · Fotos y precios del catálogo de Usmcshoes · Algunos talles son de ejemplo · Los pedidos de prueba no se envían a ningún lado</span></div></footer>
 
 <button class="fab" id="fab" type="button">Ver mi pedido (<span class="js-n">0</span>)</button>
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer" aria-label="Mi pedido" aria-hidden="true"></aside>
 <dialog id="pm"></dialog>
 <dialog id="sg"></dialog>
+<dialog id="pv"></dialog>
 </div>
 
 <div id="admin" hidden></div>
@@ -407,7 +410,7 @@ async function refresh(){
   }catch(e){if(!loaded)loadErr=true}
   window.rerender&&window.rerender();
 }
-function ask(title,msg,ok='Aceptar',danger){return new Promise(res=>{let d=document.getElementById('askd');if(d)d.remove();d=document.createElement('dialog');d.id='askd';d.className='askd';d.innerHTML=`<div class="ask"><h3>${esc(title)}</h3>${msg?`<p>${esc(msg)}</p>`:''}<div class="ask-b"><button type="button" class="btn ghost" data-a="0">Cancelar</button><button type="button" class="btn${danger?' danger':''}" data-a="1">${esc(ok)}</button></div></div>`;document.body.appendChild(d);let r=false;d.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){r=b.dataset.a==='1';d.close()}else if(e.target===d)d.close()});d.addEventListener('close',()=>{d.remove();res(r)});d.showModal()})}
+function ask(title,msg,ok='Aceptar',danger,single){return new Promise(res=>{let d=document.getElementById('askd');if(d)d.remove();d=document.createElement('dialog');d.id='askd';d.className='askd';d.innerHTML=`<div class="ask"><h3>${esc(title)}</h3>${msg?`<p>${esc(msg)}</p>`:''}<div class="ask-b${single?' one':''}">${single?'':'<button type="button" class="btn ghost" data-a="0">Cancelar</button>'}<button type="button" class="btn${danger?' danger':''}" data-a="1">${esc(ok)}</button></div></div>`;document.body.appendChild(d);let r=false;d.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){r=b.dataset.a==='1';d.close()}else if(e.target===d)d.close()});d.addEventListener('close',()=>{d.remove();res(r)});d.showModal()})}
 async function act(fn,okMsg){lastSig='';pending++;try{await fn();if(okMsg)toast(okMsg)}catch(e){toast(e.message)}finally{pending--}await refresh()}
 function beep(){try{const A=window.AudioContext||window.webkitAudioContext,c=new A(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.type='sine';o.frequency.value=880;g.gain.setValueAtTime(.001,c.currentTime);g.gain.exponentialRampToValueAtTime(.25,c.currentTime+.02);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.5);o.start();o.stop(c.currentTime+.5);if(navigator.vibrate)navigator.vibrate(200)}catch{}}
 const stT={};
@@ -498,7 +501,7 @@ function renderDrawer(){
     <label class="f">Aclaraciones (opcional)<textarea name="note" maxlength="300"></textarea></label>
     <div class="sum"><div><span>Subtotal</span><span>${money(sub)}</span></div><div id="shl" hidden><span>Envío</span><span id="shv"></span></div><div class="tot"><span>Total</span><span id="tv">${money(sub)}</span></div></div>
     <p class="hint" id="fs" hidden></p>
-    <button class="btn" type="submit">Confirmar pedido</button><p class="hint" style="margin-top:10px;text-align:center">Todavía no pagás nada: te confirmamos disponibilidad y coordinamos.</p>
+    <button class="btn" type="submit">Confirmar pedido</button><p class="hint" style="margin-top:10px;text-align:center">Todavía no pagás nada: te confirmamos disponibilidad y coordinamos.<br>Al confirmar aceptás la <button class="lnk" type="button" data-priv style="font-size:inherit">política de privacidad</button>.</p>
   </form>`:`<div class="empty">Tu pedido está vacío.<br>Elegí un talle en cualquier modelo para sumarlo.<br><button class="btn ghost sm" type="button" data-close style="margin-top:14px">Ver modelos</button></div>`}</div>`;
   restoreForm();
 }
@@ -604,10 +607,11 @@ const TABS=[['resumen','Resumen'],['pedidos','Pedidos'],['clientes','Clientes'],
 function route(){
   const on=location.hash==='#admin';seen=nNew();
   $('#shop').hidden=on;root.hidden=!on;document.body.style.overflow=on?'hidden':'';
-  if(on){if(!document.querySelector('link[rel=manifest]')){const l=document.createElement('link');l.rel='manifest';l.href='manifest-panel.webmanifest';document.head.appendChild(l);const a=document.createElement('link');a.rel='apple-touch-icon';a.href='img/icon-192.png';document.head.appendChild(a)}closeCartSafe();draw();refresh()}else{try{rerender()}catch{}}
+  if(on){closeCartSafe();draw();refresh()}else{try{rerender()}catch{}}
   title();
 }
 function closeCartSafe(){try{closeCart()}catch{}}
+if(/[?&]app=panel/.test(location.search)&&location.hash!=='#admin')history.replaceState(null,'',location.pathname+location.search+'#admin');
 addEventListener('hashchange',route);
 const oldRerender=window.rerender;
 let seen=nNew();window.__syncSeen=()=>{seen=nNew()};
@@ -626,7 +630,7 @@ function draw(){
 function draw0(){
   if(!ses()){root.innerHTML=`<div class="ad-login"><form class="ad-card" id="lg"><a class="logo" href="#inicio"><b>USMC</b><span>SHOES</span></a><h1>Panel de administración</h1><p>Ingresá con tu contraseña para gestionar productos, stock y pedidos.</p><label class="f">Contraseña<input name="pw" type="password" autocomplete="current-password" autofocus></label><button class="btn" style="margin-top:14px">Entrar</button><p class="hint" style="margin-top:12px"><a href="#inicio" style="text-decoration:underline">← Volver a la tienda</a></p></form></div>`;return}
   const nn=nNew();
-  root.innerHTML=`<div class="ad-top"><div class="ad-bar"><span class="logo"><b>USMC</b><span>SHOES</span></span><span class="tagline">Panel</span><span class="sp"></span><a class="btn ghost sm" href="#inicio">Ver tienda</a><button class="btn ghost sm" id="logout" type="button">Salir</button></div><nav class="ad-tabs">${TABS.map(([k,l])=>`<button type="button" data-tab="${k}" class="${tab===k?'on':''}">${l}${k==='pedidos'&&nn?`<span class="bd">${nn}</span>`:''}${k==='clientes'&&nWaitAll()?`<span class="bd ${nWait()?'ok':'wt'}" title="${nWait()?'Ya hay stock para avisar':'Esperan un talle'}">${nWaitAll()}</span>`:''}</button>`).join('')}</nav></div><main class="ad-main" id="ad-main">${({resumen,pedidos,clientes,productos,stock,ajustes})[tab]()}</main>`;
+  root.innerHTML=`<div class="ad-top"><div class="ad-bar"><span class="logo"><b>USMC</b><span>SHOES</span></span><span class="tagline">Panel</span><span class="sp"></span><button class="btn ghost sm" data-install type="button">⬇ Instalar app</button><button class="btn ghost sm" id="logout" type="button">Salir</button></div><nav class="ad-tabs">${TABS.map(([k,l])=>`<button type="button" data-tab="${k}" class="${tab===k?'on':''}">${l}${k==='pedidos'&&nn?`<span class="bd">${nn}</span>`:''}${k==='clientes'&&nWaitAll()?`<span class="bd ${nWait()?'ok':'wt'}" title="${nWait()?'Ya hay stock para avisar':'Esperan un talle'}">${nWaitAll()}</span>`:''}</button>`).join('')}</nav></div><main class="ad-main" id="ad-main">${({resumen,pedidos,clientes,productos,stock,ajustes})[tab]()}</main>`;
 }
 
 function resumen(){
@@ -811,6 +815,44 @@ route();
 })();
 
 
+</script>
+<script>
+(function(){
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+let dp=null;
+const mark=()=>document.documentElement.classList.toggle('can-install',!standalone());
+mark();
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;mark()});
+addEventListener('appinstalled',()=>{dp=null;document.documentElement.classList.remove('can-install');if(typeof toast==='function')toast('¡App instalada!')});
+const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+document.addEventListener('click',async e=>{
+  const b=e.target.closest&&e.target.closest('[data-install]');
+  if(b){
+    if(dp){dp.prompt();try{await dp.userChoice}catch(_){}dp=null;return}
+    ask('Instalar la app',ios?'En el iPhone o iPad: tocá el botón Compartir de Safari y elegí «Agregar a inicio».':'En Chrome: abrí el menú ⋮ y elegí «Instalar app» o «Agregar a la pantalla de inicio». Si no aparece, recargá la página e intentá de nuevo.','Entendido',false,true);return}
+  const v=e.target.closest&&e.target.closest('[data-priv]');
+  if(v){openPriv()}
+});
+function openPriv(){
+  const s=(typeof db!=='undefined'&&db.settings)||{},n=esc(s.name||'Usmcshoes'),loc=esc(s.address||'Argentina'),wa=String(s.wa||'').replace(/\D/g,'');
+  let d=document.getElementById('pv');if(!d)return;d.className='pvd';
+  d.innerHTML=`<div class="pv"><h2>Política de privacidad y cookies</h2><p><small>Última actualización: diciembre de 2026</small></p>
+  <h3>1. Quién es el responsable</h3><p>${n}, ${loc}.${wa?` Contacto por WhatsApp: +${wa}.`:''}</p>
+  <h3>2. Qué datos recopilamos</h3><ul><li>Cuando hacés un pedido: nombre, teléfono, dirección (solo si elegís envío), aclaraciones, modelos y talles elegidos y forma de pago.</li><li>Cuando pedís que te avisemos por un talle: nombre y teléfono.</li></ul><p>No pedimos ni guardamos datos de tarjetas: el pago se coordina directamente con el local.</p>
+  <h3>3. Para qué los usamos</h3><p>Para confirmar y coordinar tu pedido, avisarte cuando llegue el talle que esperás y llevar el control de stock y ventas del local. No vendemos tus datos ni te enviamos publicidad sin que la pidas.</p>
+  <h3>4. Con quién se comparten</h3><p>Solo los ve el equipo del local desde su panel. La web funciona sobre Cloudflare, que aloja el sitio y la base de datos. Las tipografías se cargan desde Google Fonts, que puede recibir tu dirección IP al abrir la página. Si nos escribís por WhatsApp, esa conversación se rige por las condiciones de WhatsApp.</p>
+  <h3>5. Cookies y almacenamiento en tu dispositivo</h3><p>No usamos cookies de seguimiento, publicidad ni estadísticas. Guardamos en tu dispositivo, únicamente para que la tienda funcione, el contenido de tu carrito y una copia del catálogo para que cargue más rápido. En el panel del local también se guarda la sesión iniciada. Como es almacenamiento estrictamente necesario, no mostramos un cartel para aceptar cookies. Podés borrarlo cuando quieras desde la configuración de tu navegador.</p>
+  <h3>6. Cuánto tiempo los conservamos</h3><p>Mientras sean necesarios para gestionar tu pedido y las obligaciones del comercio. Podés pedir que los eliminemos.</p>
+  <h3>7. Tus derechos</h3><p>Según la Ley 25.326 de Protección de Datos Personales, podés acceder a tus datos, rectificarlos, actualizarlos o pedir su supresión escribiéndonos al contacto indicado. La Agencia de Acceso a la Información Pública es el órgano de control y atiende denuncias y reclamos sobre incumplimientos de esta ley.</p>
+  <h3>8. Seguridad</h3><p>La web usa conexión cifrada (HTTPS) y el acceso al panel está protegido con contraseña.</p>
+  <h3>9. Cambios</h3><p>Si actualizamos esta política, la nueva versión se publicará en esta misma página.</p>
+  <button class="btn" type="button" id="pv-x" style="margin-top:18px;width:100%">Cerrar</button></div>`;
+  d.querySelector('#pv-x').onclick=()=>d.close();
+  d.addEventListener('click',ev=>{if(ev.target===d)d.close()},{once:true});
+  d.showModal();
+}
+if('serviceWorker' in navigator&&location.protocol==='https:'||location.hostname==='localhost')navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
 </script>
 <script>
 (function(){const O='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',C='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.9 17.9A10.9 10.9 0 0 1 12 19C5.5 19 2 12 2 12a18.5 18.5 0 0 1 5.1-5.9M9.9 5.2A9.7 9.7 0 0 1 12 5c6.5 0 10 7 10 7a18.6 18.6 0 0 1-2.2 3.2M1 1l22 22"/></svg>';

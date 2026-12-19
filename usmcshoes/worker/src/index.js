@@ -356,7 +356,15 @@ export default {
       }
     }
     // Acceso corto al panel: /panel abre la misma página directo en el panel.
-    if (path === '/panel' || path === '/panel/') return Response.redirect(url.origin + prefix + '/#admin', 302);
+    if (path === '/panel' || path === '/panel/') return Response.redirect(url.origin + prefix + '/?app=panel#admin', 302);
+    // La app instalable del panel es otra app: misma página, pero con su propio manifiesto.
+    if (path === '/' && url.searchParams.get('app') === 'panel' && req.method === 'GET') {
+      const res = await env.ASSETS.fetch(new Request(url.origin + '/', req));
+      return new HTMLRewriter()
+        .on('link[rel="manifest"]', { element(e) { e.setAttribute('href', 'manifest-panel.webmanifest'); } })
+        .on('title', { element(e) { e.setInnerContent('Panel Usmcshoes'); } })
+        .transform(res);
+    }
     return env.ASSETS.fetch(new Request(url.origin + path + url.search, req));
   },
 };
