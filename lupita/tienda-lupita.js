@@ -47,7 +47,7 @@
       return [{ id: p.id, variant: v.name, qty: x.qty, name: p.name, category: p.category, price: v.price, image: p.image, demo: p.demo, soldOut: !!p.soldOut }]; });
   }
   const subtotal = () => lines().reduce((a, x) => a + x.price * x.qty, 0);
-  function count() { const n = readCart().reduce((a, x) => a + x.qty, 0); document.querySelectorAll('.cartcount').forEach(el => el.textContent = String(n)); }
+  function count() { if (data) { const ok = lines(), c = readCart(); if (ok.length !== c.length) { const keep = c.filter(x => ok.some(y => y.id === x.id && (y.half || '') === (x.half || '') && (y.variant === x.variant || !x.variant))); try { localStorage.setItem(CART, JSON.stringify(keep)); } catch {} } } const n = readCart().reduce((a, x) => a + x.qty, 0); document.querySelectorAll('.cartcount').forEach(el => el.textContent = String(n)); }
   const sameLine = (x, id, variant, half) => x.id === id && (x.half || '') === (half || '') && (x.variant === variant || !x.variant);
   function addLine(p, v, qty = 1, h = null) {
     const c = readCart(), i = c.findIndex(x => sameLine(x, p.id, v.name, h?.id));
@@ -144,8 +144,8 @@
   .lp-search svg{width:18px;height:18px;fill:none;stroke:#e9d8c2;stroke-width:2;flex:none}
   .lp-search input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:#fff;font:15px/1 'DM Sans',Arial,sans-serif;padding:12px 0}
   .lp-search input::placeholder{color:#ffffff80}
-  .lp-tabs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-top:10px;padding-bottom:2px}.lp-tabs::-webkit-scrollbar{display:none}
-  .lp-tabs button{flex:none;border:1px solid #ffffff30;background:transparent;color:#f1e4d3;border-radius:20px;padding:8px 14px;font:600 13px/1 'DM Sans',Arial,sans-serif;cursor:pointer;transition:background .2s,color .2s}
+  .lp-tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-top:10px;padding-bottom:2px}.lp-tabs::-webkit-scrollbar{display:none}
+  .lp-tabs button{flex:none;border:1px solid #ffffff30;background:transparent;color:#f1e4d3;border-radius:20px;padding:8px 9px;font:600 12px/1 'DM Sans',Arial,sans-serif;cursor:pointer;transition:background .2s,color .2s}
   .lp-tabs button.on{background:#f3e7d6;color:#1b1410;border-color:#f3e7d6}
   .lp-carta-list.products{display:block!important}
   .lp-sec{scroll-margin-top:120px;margin-top:22px}
