@@ -482,7 +482,7 @@ function renderDrawer(){
     <div class="seg"><label><input type="radio" name="mode" value="Retiro" checked>Retiro en el local</label><label><input type="radio" name="mode" value="Envío">Envío</label></div>
     <div class="seg"><label><input type="radio" name="pay" value="Efectivo" checked>Efectivo</label><label><input type="radio" name="pay" value="Transferencia">Transferencia</label></div>
     <label class="f">Nombre y apellido<input name="name" required autocomplete="name" maxlength="60"></label>
-    <label class="f">Teléfono / WhatsApp<input name="phone" required inputmode="tel" autocomplete="tel" maxlength="25" placeholder="2901 …"></label>
+    <label class="f">Teléfono / WhatsApp<input name="phone" required inputmode="tel" autocomplete="tel" maxlength="25"></label>
     <label class="f" id="addr" hidden>Dirección de entrega<input name="address" autocomplete="street-address" maxlength="120"></label>
     <label class="f">Aclaraciones (opcional)<textarea name="note" maxlength="300"></textarea></label>
     <div class="sum"><div><span>Subtotal</span><span>${money(sub)}</span></div><div id="shl" hidden><span>Envío</span><span id="shv"></span></div><div class="tot"><span>Total</span><span id="tv">${money(sub)}</span></div></div>
