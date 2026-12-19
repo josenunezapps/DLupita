@@ -174,7 +174,7 @@ dialog::backdrop{background:rgba(10,20,16,.55)}
 .ad-tabs{max-width:1180px;margin:auto;display:flex;gap:4px;padding:0 14px;overflow-x:auto;scrollbar-width:none}
 .ad-tabs button{padding:12px 14px;font-size:14px;font-weight:600;color:var(--muted);border-bottom:3px solid transparent;white-space:nowrap;display:flex;gap:6px;align-items:center}
 .ad-tabs button.on{color:var(--g);border-color:var(--g)}
-.ad-tabs .bd{background:var(--bad);color:#fff;font-size:11px;min-width:18px;height:18px;border-radius:9px;display:grid;place-items:center;padding:0 5px}
+.ad-tabs .bd.wt{background:#f5b301;color:#3d2c00}.ad-tabs .bd.ok{background:var(--g);color:#fff}.ad-tabs .bd{background:var(--bad);color:#fff;font-size:11px;min-width:18px;height:18px;border-radius:9px;display:grid;place-items:center;padding:0 5px}
 .ad-main{max-width:1180px;margin:auto;padding:22px 20px 80px}
 .ad-main h2{font-size:22px;letter-spacing:-.4px;margin-bottom:4px}
 .ad-main .sub{color:var(--muted);font-size:14px;margin-bottom:18px}
@@ -597,6 +597,7 @@ const orderTotal=o=>o.total??(o.items.reduce((a,i)=>a+i.price*i.qty,0)+(o.shippi
 const fdate=ts=>new Date(ts).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 const waNum=p=>{p=String(p||'').replace(/\D/g,'').replace(/^0+/,'');if(p.startsWith('54'))return p;p=p.replace(/^(\d{2,4})15(\d{6,7})$/,'$1$2');return '549'+p};
 const nNew=()=>db.orders.filter(o=>o.status==='nuevo').length;
+const nWaitAll=()=>db.waitlist.filter(w=>!w.done&&prod(w.prodId)).length;
 const nWait=()=>db.waitlist.filter(w=>!w.done&&prod(w.prodId)&&stockOf(prod(w.prodId),w.t)>0).length;
 const TABS=[['resumen','Resumen'],['pedidos','Pedidos'],['clientes','Clientes'],['productos','Productos'],['stock','Stock por talle'],['ajustes','Ajustes']];
 
@@ -625,7 +626,7 @@ function draw(){
 function draw0(){
   if(!ses()){root.innerHTML=`<div class="ad-login"><form class="ad-card" id="lg"><a class="logo" href="#inicio"><b>USMC</b><span>SHOES</span></a><h1>Panel de administración</h1><p>Ingresá con tu contraseña para gestionar productos, stock y pedidos.</p><label class="f">Contraseña<input name="pw" type="password" autocomplete="current-password" autofocus></label><button class="btn" style="margin-top:14px">Entrar</button><p class="hint" style="margin-top:12px"><a href="#inicio" style="text-decoration:underline">← Volver a la tienda</a></p></form></div>`;return}
   const nn=nNew();
-  root.innerHTML=`<div class="ad-top"><div class="ad-bar"><span class="logo"><b>USMC</b><span>SHOES</span></span><span class="tagline">Panel</span><span class="sp"></span><a class="btn ghost sm" href="#inicio">Ver tienda</a><button class="btn ghost sm" id="logout" type="button">Salir</button></div><nav class="ad-tabs">${TABS.map(([k,l])=>`<button type="button" data-tab="${k}" class="${tab===k?'on':''}">${l}${k==='pedidos'&&nn?`<span class="bd">${nn}</span>`:''}${k==='clientes'&&nWait()?`<span class="bd">${nWait()}</span>`:''}</button>`).join('')}</nav></div><main class="ad-main" id="ad-main">${({resumen,pedidos,clientes,productos,stock,ajustes})[tab]()}</main>`;
+  root.innerHTML=`<div class="ad-top"><div class="ad-bar"><span class="logo"><b>USMC</b><span>SHOES</span></span><span class="tagline">Panel</span><span class="sp"></span><a class="btn ghost sm" href="#inicio">Ver tienda</a><button class="btn ghost sm" id="logout" type="button">Salir</button></div><nav class="ad-tabs">${TABS.map(([k,l])=>`<button type="button" data-tab="${k}" class="${tab===k?'on':''}">${l}${k==='pedidos'&&nn?`<span class="bd">${nn}</span>`:''}${k==='clientes'&&nWaitAll()?`<span class="bd ${nWait()?'ok':'wt'}" title="${nWait()?'Ya hay stock para avisar':'Esperan un talle'}">${nWaitAll()}</span>`:''}</button>`).join('')}</nav></div><main class="ad-main" id="ad-main">${({resumen,pedidos,clientes,productos,stock,ajustes})[tab]()}</main>`;
 }
 
 function resumen(){
