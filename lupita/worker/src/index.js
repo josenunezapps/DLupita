@@ -1,5 +1,7 @@
 // Doña Lupita · tienda (la web de siempre) + API + panel en un solo Cloudflare Worker con D1.
 // Assets: la carpeta lupita/. Binding D1: DB → base "lupita" (propia, aislada del resto).
+//   GET  /api/track/:código  seguimiento del pedido para el cliente (sin datos personales)
+//   GET  /api/top            los más pedidos (últimos 60 días) para la portada
 // Responde bajo zenix.com.ar/dlupita/ (se quita el prefijo) y en workers.dev.
 // Panel: /dlupita/admin/ (app.html abierta en #admin, copia del panel de Brasero).
 // La dirección vieja zenix.com.ar/dl-vista-7q4m/... redirige a /dlupita/... (con sus ?de= y ?club=).
@@ -16,7 +18,7 @@
 //            PUT  /api/admin/settings     {settings}
 //            POST /api/admin/password     {current,next}
 //            GET  /api/admin/orders       {pending:[...], done:[...]}
-//            PUT  /api/admin/order/:id    {status: pendiente|confirmado|entregado|cancelado, delivery?} o {paid: true|false} (cobrado: suma el sello)
+//            PUT  /api/admin/order/:id    {status: pendiente|confirmado|encamino|entregado|cancelado, delivery?} o {paid: true|false} (cobrado: suma el sello)
 // Club:      GET  /api/club/card/:token     tarjeta del cliente (pública, con su link)
 //            GET  /api/admin/club           clientes y movimientos
 //            POST /api/admin/club           {action: add|stamp|redeem|undo|delete, cid?, name?, phone?}
@@ -111,6 +113,8 @@ async function oldImageKey(env, id) {
   return (/^\/api\/img\/([A-Za-z0-9_-]+)$/.exec(img) || [])[1] || null;
 }
 
+const trackToken = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => (b % 36).toString(36)).join('');
+
 async function api(req, env, url) {
   const path = url.pathname.replace(/^\/api\//, '');
   const m = req.method;
@@ -174,6 +178,14 @@ async function api(req, env, url) {
       if (!p || !v) fail(409, 'Un producto de tu pedido cambió o ya no está disponible. Revisá el carrito.');
       if (p.soldOut) fail(409, `${p.name} se quedó sin stock. Sacalo del carrito para seguir.`);
       if (!(qty >= 1 && qty <= 50)) fail(400, 'Revisá las cantidades.');
+      // pizza mitad y mitad: las dos mitades del mismo tamaño; se cobra la más cara
+      if (w?.half && w.half !== p.id) {
+        const h = products.find(x => x.id === w.half), hv = h?.variants.find(x => x.name === v.name);
+        if (!h || !hv || p.category !== 'Pizzas' || h.category !== 'Pizzas') fail(409, 'La pizza mitad y mitad cambió. Revisá el carrito.');
+        if (h.soldOut) fail(409, `${h.name} se quedó sin stock. Elegí otra mitad.`);
+        const [a, b] = [p.name, h.name].sort((x, y) => x.localeCompare(y, 'es'));
+        return { id: p.id, half: h.id, name: `½ ${a} + ½ ${b}`, variant: v.name, price: Math.max(v.price, hv.price), qty, demo: !!(p.demo || h.demo) };
+      }
       return { id: p.id, name: p.name, variant: v.name, price: v.price, qty, demo: !!p.demo };
     });
     const st = JSON.parse((await env.DB.prepare('SELECT data FROM settings WHERE id = 1').first())?.data || '{}');
@@ -185,11 +197,32 @@ async function api(req, env, url) {
       items.push(p && v ? { id: p.id, name: p.name, variant: v.name, price: 0, qty: 1, reward: true } : { id: 'club-premio', name: 'Premio del club', variant: prep.club.reward, price: 0, qty: 1, reward: true });
     }
     const total = items.reduce((a, x) => a + x.price * x.qty, 0) + (delivery || 0);
-    const res = await env.DB.prepare('INSERT INTO orders (created, name, phone, mode, address, notes, items, total, delivery, club_cid, reward) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
-      .bind(now(), name, phone, mode, mode === 'Delivery' ? address : '', notes, JSON.stringify(items), total, mode === 'Delivery' ? delivery : 0, prep?.customer.id || null, prep?.reward ? 1 : 0).first();
+    const track = trackToken();
+    const res = await env.DB.prepare('INSERT INTO orders (created, name, phone, mode, address, notes, items, total, delivery, club_cid, reward, track) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
+      .bind(now(), name, phone, mode, mode === 'Delivery' ? address : '', notes, JSON.stringify(items), total, mode === 'Delivery' ? delivery : 0, prep?.customer.id || null, prep?.reward ? 1 : 0, track).first();
     const club = await afterOrder(env.DB, prep, res.id);
     await env.DB.batch([env.DB.prepare('INSERT INTO attempts (ip, at) VALUES (?, ?)').bind(ip, now()), env.DB.prepare('DELETE FROM attempts WHERE at < ?').bind(since), env.DB.prepare('DELETE FROM orders WHERE created < ?').bind(now() - ORDER_DAYS * 86400000)]);
-    return json(req, { id: res.id, total, delivery: mode === 'Delivery' ? delivery : 0, whatsapp: st.whatsappOrders !== false, club });
+    return json(req, { id: res.id, track, total, delivery: mode === 'Delivery' ? delivery : 0, whatsapp: st.whatsappOrders !== false, club });
+  }
+
+  // seguimiento del pedido: el cliente solo ve el estado, los productos y el total (nada de datos personales)
+  if (m === 'GET' && path.startsWith('track/')) {
+    const t = path.slice(6);
+    if (!/^[a-z0-9]{12,24}$/.test(t)) fail(404, 'No encontramos ese pedido.');
+    const o = await env.DB.prepare('SELECT id, created, status, mode, total, delivery, items, paid_at, confirmed_at, done_at FROM orders WHERE track = ?').bind(t).first();
+    if (!o) fail(404, 'No encontramos ese pedido. Puede que ya haya pasado mucho tiempo.');
+    const st = JSON.parse((await env.DB.prepare('SELECT data FROM settings WHERE id = 1').first())?.data || '{}');
+    return json(req, { id: o.id, created: o.created, status: o.status, mode: o.mode, total: o.total, delivery: o.delivery, paid: !!o.paid_at, confirmedAt: o.confirmed_at, doneAt: o.done_at, phone: st.phone || '',
+      items: JSON.parse(o.items).map(i => ({ name: i.name, variant: i.variant, qty: i.qty, reward: !!i.reward })) });
+  }
+
+  // los más pedidos de los últimos 60 días (para la portada); si todavía no hay pedidos, la web usa sus favoritos
+  if (m === 'GET' && path === 'top') {
+    const rows = (await env.DB.prepare("SELECT items FROM orders WHERE status != 'cancelado' AND created > ?").bind(now() - 60 * 86400000).all()).results;
+    const count = {};
+    for (const r of rows) for (const i of JSON.parse(r.items)) if (!i.reward) { count[i.id] = (count[i.id] || 0) + i.qty; if (i.half) count[i.half] = (count[i.half] || 0) + i.qty; }
+    const ids = Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 8).map(x => x[0]);
+    return json(req, { ids }, 200, { 'Cache-Control': 'public, max-age=300' });
   }
 
   if (m === 'GET' && path.startsWith('club/card/')) {
@@ -267,7 +300,7 @@ async function api(req, env, url) {
     await env.DB.prepare('DELETE FROM orders WHERE created < ?').bind(now() - ORDER_DAYS * 86400000).run();
     const row = r => ({ ...r, items: JSON.parse(r.items) });
     const [pending, done] = await Promise.all([
-      env.DB.prepare("SELECT * FROM orders WHERE status IN ('pendiente', 'confirmado') ORDER BY created").all(),
+      env.DB.prepare("SELECT * FROM orders WHERE status IN ('pendiente', 'confirmado', 'encamino') ORDER BY created").all(),
       env.DB.prepare("SELECT * FROM orders WHERE status IN ('entregado', 'cancelado') ORDER BY done_at DESC LIMIT 500").all(),
     ]);
     // datos del club de cada cliente (sellos y link de su tarjeta) para el panel y el mensaje de confirmación
@@ -281,7 +314,7 @@ async function api(req, env, url) {
   if (m === 'PUT' && path.startsWith('admin/order/')) {
     const id = Number(path.slice('admin/order/'.length));
     const { status, delivery, paid } = await body(req);
-    if (!Number.isSafeInteger(id) || (status === undefined ? typeof paid !== 'boolean' : !['pendiente', 'confirmado', 'entregado', 'cancelado'].includes(status))) fail(400, 'Datos inválidos.');
+    if (!Number.isSafeInteger(id) || (status === undefined ? typeof paid !== 'boolean' : !['pendiente', 'confirmado', 'encamino', 'entregado', 'cancelado'].includes(status))) fail(400, 'Datos inválidos.');
     const o = await env.DB.prepare('SELECT id, status, items, mode, delivery, club_cid, reward, paid_at FROM orders WHERE id = ?').bind(id).first();
     if (!o) fail(404, 'Pedido no encontrado.');
     if (status === undefined) {
@@ -300,7 +333,7 @@ async function api(req, env, url) {
       const total = JSON.parse(o.items).reduce((a, x) => a + x.price * x.qty, 0) + (d || 0);
       await env.DB.prepare('UPDATE orders SET status = ?, delivery = ?, total = ?, confirmed_at = ?, done_at = NULL WHERE id = ?').bind(status, d, total, now(), id).run();
     } else {
-      await env.DB.prepare('UPDATE orders SET status = ?, done_at = ? WHERE id = ?').bind(status, status === 'pendiente' ? null : now(), id).run();
+      await env.DB.prepare('UPDATE orders SET status = ?, done_at = ? WHERE id = ?').bind(status, ['pendiente', 'encamino'].includes(status) ? null : now(), id).run();
     }
     const st = JSON.parse((await env.DB.prepare('SELECT data FROM settings WHERE id = 1').first())?.data || '{}');
     await onOrderStatus(env.DB, st, o, status);
