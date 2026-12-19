@@ -725,8 +725,8 @@ function paintEdit(){
   dlgEd().innerHTML=`<form class="ed" id="ef" novalidate><div class="ed-h"><h3>${p._new?'Nuevo producto':'Editar producto'}</h3><button type="button" data-edclose aria-label="Cerrar">×</button></div><div class="ed-b"><div class="form-g">
   <label class="f full">Nombre<input name="name" value="${esc(p.name)}" required maxlength="60"></label>
   <label class="f">Categoría<input name="cat" list="cl" value="${esc(p.cat)}" required maxlength="30"><datalist id="cl">${cats.map(c=>`<option>${esc(c)}`).join('')}</datalist></label>
-  <label class="f">Precio ($)<input name="price" type="number" min="0" step="100" value="${p.price}" required></label>
-  <label class="f">Precio anterior (se muestra tachado)<input name="oldPrice" type="number" min="0" step="100" value="${p.oldPrice||''}" placeholder="Opcional"></label>
+  <label class="f">Precio ($)<input name="price" type="text" inputmode="numeric" autocomplete="off" placeholder="150000" value="${p.price}" required></label>
+  <label class="f">Precio anterior (se muestra tachado)<input name="oldPrice" type="text" inputmode="numeric" autocomplete="off" value="${p.oldPrice||''}" placeholder="Opcional"></label>
   <label class="f">Etiqueta<select name="tag">${['','Nuevo','Destacado','Oferta'].map(t=>`<option ${p.tag===t?'selected':''} value="${t}">${t||'Sin etiqueta'}</option>`).join('')}</select></label>
   <label class="f full">Descripción<input name="desc" value="${esc(p.desc)}" maxlength="100"></label>
   <div class="f full"><span>Fotos (la primera es la que se ve en la tarjeta)</span><div class="thumbs">${(p.imgs||[]).map((u,i)=>`<div class="th"><img src="${esc(u)}" alt=""><div class="thb">${i?`<button type="button" data-mainimg="${i}" title="Hacer principal" aria-label="Hacer principal">★</button>`:'<span>Principal</span>'}<button type="button" data-rmimg="${i}" aria-label="Quitar foto">×</button></div></div>`).join('')}${(p.imgs||[]).length<6?`<label class="th add">+ Foto<input type="file" id="pf" accept="image/*" multiple hidden></label>`:''}</div><p class="hint" style="margin-top:6px">Se achican solas para ahorrar espacio. Hasta 6 fotos.</p></div></div>
@@ -767,7 +767,8 @@ document.addEventListener('input',e=>{
   else if(e.target.closest('#pf2')){paPreview()}
   else if(e.target.dataset.sp){const p=prod(e.target.dataset.sp),v=Math.max(0,Math.min(999,parseInt(e.target.value)||0));p.stock[e.target.dataset.st]=v;queueStock(p.id,+e.target.dataset.st,v);e.target.className=v===0?'z':v<=2?'l':'';$('#tot-'+p.id).textContent=totalStock(p)}
 });
-function syncEd(){const f=document.getElementById('ef');if(!f)return;const k=Object.fromEntries(new FormData(f));Object.assign(editing,{name:k.name,cat:k.cat,price:+k.price||0,oldPrice:+k.oldPrice||0,desc:k.desc,tag:k.tag,featured:!!k.featured,active:!!k.active});SIZES.forEach(t=>editing.stock[t]=Math.max(0,parseInt(k['s'+t])||0))}
+const parsePrice=v=>{let t=String(v==null?'':v).replace(/[^\d.,]/g,'');if(!t)return 0;if(/^\d{1,3}([.,]\d{3})+$/.test(t))t=t.replace(/[.,]/g,'');else{const i=Math.max(t.lastIndexOf('.'),t.lastIndexOf(','));if(i>=0)t=t.slice(0,i).replace(/[.,]/g,'')+'.'+t.slice(i+1)}return Math.round(parseFloat(t))||0};
+function syncEd(){const f=document.getElementById('ef');if(!f)return;const k=Object.fromEntries(new FormData(f));Object.assign(editing,{name:k.name,cat:k.cat,price:parsePrice(k.price),oldPrice:parsePrice(k.oldPrice),desc:k.desc,tag:k.tag,featured:!!k.featured,active:!!k.active});SIZES.forEach(t=>editing.stock[t]=Math.max(0,parseInt(k['s'+t])||0))}
 document.addEventListener('change',async e=>{
   if(e.target.id==='pf'&&e.target.files.length){
     syncEd();editing.imgs=editing.imgs||[];
@@ -786,7 +787,7 @@ document.addEventListener('submit',e=>{
     e.preventDefault();const f=e.target,v=n=>f[n].value.trim();
     if(!v('name')){f.name.focus();toast('Poné un nombre');return}
     if(!v('cat')){f.cat.focus();toast('Elegí una categoría');return}
-    const p=editing;Object.assign(p,{name:v('name'),cat:v('cat'),desc:v('desc'),price:Math.max(0,+f.price.value||0),oldPrice:Math.max(0,+f.oldPrice.value||0),tag:f.tag.value,featured:f.featured.checked,active:f.active.checked});
+    const p=editing;Object.assign(p,{name:v('name'),cat:v('cat'),desc:v('desc'),price:parsePrice(f.price.value),oldPrice:parsePrice(f.oldPrice.value),tag:f.tag.value,featured:f.featured.checked,active:f.active.checked});
     SIZES.forEach(t=>p.stock[t]=Math.max(0,parseInt(f['s'+t].value)||0));
     const isNew=p._new;delete p._new;const payload={...p};
     dlgEd().close();act(()=>api('admin/product',{method:'PUT',body:{product:payload}}),isNew?'Producto creado':'Cambios guardados');
