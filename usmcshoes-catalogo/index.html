@@ -294,7 +294,8 @@ table.gt{border-collapse:collapse;width:100%;font-size:15px}.gt th,.gt td{paddin
 .cat-head h2{font-size:24px;letter-spacing:-.4px}.cat-head p{margin:0 0 10px;font-size:13px}
 .tools{gap:10px;margin-bottom:14px}
 .catsel{display:none}
-.chips{display:flex;margin:0 -16px;padding:2px 16px}
+.chips{display:flex;box-sizing:border-box;flex:none;width:calc(100% + 32px);max-width:none;margin:0 -16px;padding:2px 16px;overflow-x:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+.chips button{flex:none}
 .chips button{padding:8px 14px;font-size:13.5px}
 .filters{gap:8px}
 .filters .search{grid-column:1/-1;padding:0 14px;height:42px}
