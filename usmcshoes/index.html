@@ -146,7 +146,7 @@ dialog::backdrop{background:rgba(10,20,16,.55)}
 .empty{padding:40px 10px;text-align:center;color:var(--muted);font-size:14px}
 .sum{padding:14px 0;display:grid;gap:6px;font-size:14px}.sum div{display:flex;justify-content:space-between}.sum .tot{font-weight:800;font-size:18px;padding-top:8px;border-top:1px solid var(--line)}
 .f{display:grid;align-content:start;gap:6px;margin-top:12px;font-size:13px;font-weight:600}
-.f.hasEye{position:relative}.f.hasEye input{padding-right:46px}.eye{position:absolute;right:1px;bottom:1px;width:44px;height:42px;display:grid;place-items:center;color:#6b7480;border-radius:0 9px 9px 0}.eye svg{width:20px;height:20px}.eye[aria-pressed=true]{color:var(--g2)}.f input,.f textarea,.f select{border:1px solid #d5dae0;border-radius:10px;padding:11px 12px;font-size:15px;font-weight:400;background:#fff;width:100%}
+.askd{max-width:min(380px,92vw)}.ask{padding:22px}.ask h3{font-size:18px;font-weight:800;letter-spacing:-.3px}.ask p{margin-top:8px;color:var(--muted);font-size:14.5px;line-height:1.5}.ask-b{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}.btn.danger{background:#c0392b}.f.hasEye{position:relative}.f.hasEye input{padding-right:46px}.eye{position:absolute;right:1px;bottom:1px;width:44px;height:42px;display:grid;place-items:center;color:#6b7480;border-radius:0 9px 9px 0}.eye svg{width:20px;height:20px}.eye[aria-pressed=true]{color:var(--g2)}.f input,.f textarea,.f select{border:1px solid #d5dae0;border-radius:10px;padding:11px 12px;font-size:15px;font-weight:400;background:#fff;width:100%}
 .f textarea{resize:vertical;min-height:60px}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
 .seg label{position:relative;border:1px solid #d5dae0;border-radius:10px;padding:11px;text-align:center;font-size:14px;font-weight:600;cursor:pointer}
@@ -407,6 +407,7 @@ async function refresh(){
   }catch(e){if(!loaded)loadErr=true}
   window.rerender&&window.rerender();
 }
+function ask(title,msg,ok='Aceptar',danger){return new Promise(res=>{let d=document.getElementById('askd');if(d)d.remove();d=document.createElement('dialog');d.id='askd';d.className='askd';d.innerHTML=`<div class="ask"><h3>${esc(title)}</h3>${msg?`<p>${esc(msg)}</p>`:''}<div class="ask-b"><button type="button" class="btn ghost" data-a="0">Cancelar</button><button type="button" class="btn${danger?' danger':''}" data-a="1">${esc(ok)}</button></div></div>`;document.body.appendChild(d);let r=false;d.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){r=b.dataset.a==='1';d.close()}else if(e.target===d)d.close()});d.addEventListener('close',()=>{d.remove();res(r)});d.showModal()})}
 async function act(fn,okMsg){lastSig='';pending++;try{await fn();if(okMsg)toast(okMsg)}catch(e){toast(e.message)}finally{pending--}await refresh()}
 function beep(){try{const A=window.AudioContext||window.webkitAudioContext,c=new A(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.type='sine';o.frequency.value=880;g.gain.setValueAtTime(.001,c.currentTime);g.gain.exponentialRampToValueAtTime(.25,c.currentTime+.02);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.5);o.start();o.stop(c.currentTime+.5);if(navigator.vibrate)navigator.vibrate(200)}catch{}}
 const stT={};
@@ -753,20 +754,20 @@ document.addEventListener('click',e=>{
   if(b=g('[data-tab]')){tab=b.dataset.tab;draw();root.scrollTo(0,0)}
   else if(g('#logout')){api('logout',{method:'POST'}).catch(()=>{});TOKEN='';adminSynced=false;try{localStorage.removeItem('usmc-token')}catch{}db.orders=[];db.waitlist=[];draw();refresh()}
   else if(b=g('[data-ov]')){oview=b.dataset.ov;draw()}
-  else if(b=g('[data-ost]')){if(b.dataset.s==='cancelado'&&!confirm('¿Cancelar este pedido?'))return;setStatus(+b.dataset.ost,b.dataset.s)}
+  else if(b=g('[data-ost]')){const oid=+b.dataset.ost,st=b.dataset.s;if(st==='cancelado')ask('¿Cancelar este pedido?','Si ya estaba confirmado, el stock vuelve a sumarse.','Sí, cancelar',true).then(y=>{if(y)setStatus(oid,st)});else setStatus(oid,st)}
   else if(b=g('[data-act]')){const p=prod(b.dataset.act),v=p.active===false;p.active=v;$('#plist').innerHTML=plist();act(()=>api('admin/active',{method:'PUT',body:{id:p.id,active:v}}))}
   else if(b=g('[data-edit]')){openEdit(b.dataset.edit)}
   else if(b=g('[data-rmimg]')){syncEd();editing.imgs.splice(+b.dataset.rmimg,1);paintEdit()}
   else if(b=g('[data-mainimg]')){syncEd();const [x]=editing.imgs.splice(+b.dataset.mainimg,1);editing.imgs.unshift(x);paintEdit()}
-  else if(b=g('[data-odel]')){if(confirm('¿Borrar este pedido? No se puede deshacer.'))act(()=>api('admin/order/'+b.dataset.odel,{method:'DELETE'}),'Pedido borrado')}
+  else if(b=g('[data-odel]')){const oid=b.dataset.odel;ask('¿Borrar este pedido?','No se puede deshacer.','Borrar',true).then(y=>{if(y)act(()=>api('admin/order/'+oid,{method:'DELETE'}),'Pedido borrado')})}
   else if(g('[data-new]')){openEdit()}
   else if(g('[data-edclose]')){dlgEd().close()}
   else if(g('[data-price]')){openPrice()}
   else if(g('[data-paclose]')||e.target===$('#pa')){dlgPa().close()}
   else if(g('#csv')){exportCsv()}
-  else if(b=g('[data-wdone]')){const w=db.waitlist.find(w=>w.id===+b.dataset.wdone);if(!w||!confirm(`¿Ya le avisaste a ${w.name}?\n\nAl marcarlo como listo se saca de la lista de espera.`))return;w.done=true;draw();act(()=>api('admin/wait/'+w.id,{method:'PUT'}))}
+  else if(b=g('[data-wdone]')){const w=db.waitlist.find(w=>w.id===+b.dataset.wdone);if(!w)return;ask(`¿Ya le avisaste a ${w.name}?`,'Al marcarlo como listo se saca de la lista de espera.','Sí, ya avisé').then(y=>{if(!y)return;w.done=true;draw();act(()=>api('admin/wait/'+w.id,{method:'PUT'}))})}
   else if(g('[data-dup]')){const c=JSON.parse(JSON.stringify(editing));c.id='p'+Date.now().toString(36);c.name+=' (copia)';c.active=false;c._new=true;editing=c;paintEdit();toast('Copia lista: cambiá lo que quieras y guardá')}
-  else if(g('[data-del]')){if(confirm(`¿Eliminar "${editing.name}"? Esto no se puede deshacer.`)){const did=editing.id;dlgEd().close();act(()=>api('admin/product/'+encodeURIComponent(did),{method:'DELETE'}),'Producto eliminado')}}
+  else if(g('[data-del]')){const did=editing.id;ask(`¿Eliminar "${editing.name}"?`,'Esto no se puede deshacer.','Eliminar',true).then(y=>{if(y){dlgEd().close();act(()=>api('admin/product/'+encodeURIComponent(did),{method:'DELETE'}),'Producto eliminado')}})}
   else if(g('#exp')){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,1)],{type:'application/json'}));a.download='usmcshoes-demo.json';a.click()}
   else if(e.target===$('#ed')){dlgEd().close()}
 });
