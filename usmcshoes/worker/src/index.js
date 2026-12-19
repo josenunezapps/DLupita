@@ -20,6 +20,7 @@ const MAX_ATTEMPTS = 8;          // intentos de ingreso fallidos por IP cada 15 
 const MAX_PUBLIC = 15;           // pedidos / avisos por IP cada 15 minutos
 const MAX_IMAGE = 1_500_000;     // bytes
 const PREFIX = '/usmcshoes';
+const CAT_KEY = new Request('https://usmcshoes.cache/catalog');
 const SIZES = [39, 40, 41, 42, 43, 44, 45];
 const ALLOWED_ORIGINS = [/^https:\/\/(www\.)?zenix\.com\.ar$/, /^https:\/\/josenunezapps\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/, /^https:\/\/[a-z0-9-]+\.workers\.dev$/];
 
@@ -101,8 +102,14 @@ async function api(req, env, url) {
   const m = req.method;
 
   if (m === 'GET' && path === 'catalog') {
+    // Copia en caché del borde por unos segundos: la primera carga desde un dispositivo nuevo no espera a la base.
+    const hit = await caches.default.match(CAT_KEY).catch(() => null);
+    const hdr = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors(req) };
+    if (hit) return new Response(hit.body, { status: 200, headers: hdr });
     const [products, settings] = await Promise.all([getProducts(env, false), getSettings(env)]);
-    return json(req, { products, settings });
+    const text = JSON.stringify({ products, settings });
+    await caches.default.put(CAT_KEY, new Response(text, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=20' } })).catch(() => {});
+    return new Response(text, { headers: hdr });
   }
 
   if (m === 'GET' && path.startsWith('img/')) {
@@ -337,7 +344,11 @@ export default {
     if (path.startsWith(PREFIX + '/')) { prefix = PREFIX; path = path.slice(PREFIX.length) || '/'; url.pathname = path; }
     if (path.startsWith('/api/')) {
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
-      try { return await api(req, env, url); }
+      try {
+        const res = await api(req, env, url);
+        if (req.method !== 'GET' && path.startsWith('/api/admin/')) await caches.default.delete(CAT_KEY).catch(() => {});   // los cambios del panel se ven enseguida
+        return res;
+      }
       catch (e) {
         if (e instanceof HttpError) return json(req, { error: e.message }, e.status);
         console.error(e);
