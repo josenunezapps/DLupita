@@ -620,7 +620,8 @@ function olist(){
   const q=norm(oq.trim());
   const list=db.orders.filter(o=>groups[oview].includes(o.status)&&(!q||norm(`#${o.id} ${o.name} ${o.phone}`).includes(q))).sort((a,b)=>b.ts-a.ts);
   const card=o=>{
-    const wa=`https://wa.me/${waNum(o.phone)}?text=${encodeURIComponent(`Hola ${o.name.split(' ')[0]}! Te escribimos de ${db.settings.name} por tu pedido #${o.id}.`)}`;
+    const msg=`Hola ${o.name.split(' ')[0]}! Te escribimos de ${db.settings.name} por el pedido #${o.id} que hiciste en la web:\n`+o.items.map(i=>`• ${i.qty} × ${i.name} (talle ${i.t}) · ${money(i.price*i.qty)}`).join('\n')+(o.shipping?`\nEnvío: ${money(o.shipping)}`:'')+`\nTotal: ${money(orderTotal(o))}\n${o.mode==='Envío'?'Envío a '+o.address:'Retiro en el local'} · Pago: ${o.pay||'Efectivo'}`+(o.status==='nuevo'?'\n\n¿Te lo confirmamos?':o.status==='confirmado'?`\n\nTu pedido está confirmado. ¿Coordinamos ${o.mode==='Envío'?'la entrega':'el retiro'}?`:'');
+    const wa=`https://wa.me/${waNum(o.phone)}?text=${encodeURIComponent(msg)}`;
     return `<div class="ord ${o.status}"><div class="ord-h"><div><b>#${o.id} · ${esc(o.name)}</b><small>${fdate(o.ts)} · ${esc(o.phone)}</small></div><span class="pill ${o.status}">${o.status}</span></div>
     <ul>${o.items.map(i=>`<li><span>${i.qty} × ${esc(i.name)} · talle ${i.t}</span><span>${money(i.price*i.qty)}</span></li>`).join('')}${o.shipping?`<li><span>Envío</span><span>${money(o.shipping)}</span></li>`:''}</ul>
     <div class="meta">${o.mode==='Envío'?'🚚 Envío a '+esc(o.address):'🏬 Retira en el local'} · 💳 ${esc(o.pay||'Efectivo')}${o.note?`<br>📝 ${esc(o.note)}`:''}</div>
