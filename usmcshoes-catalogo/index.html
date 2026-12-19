@@ -288,6 +288,22 @@ table.gt{border-collapse:collapse;width:100%;font-size:15px}.gt th,.gt td{paddin
 
 
 .product-gallery{display:grid;gap:8px;padding:8px;background:#f0f0ee;overflow:auto;max-height:72vh}.product-gallery img{width:100%;max-height:380px;object-fit:contain;background:#f0f0ee;border-radius:8px}.hero-img img{object-fit:cover}.demo-note{font-size:13px;margin:1em 0;color:#43524c} @media(max-width:700px){.product-gallery{display:flex;scroll-snap-type:x mandatory;max-height:300px}.product-gallery img{width:100%;flex:none;scroll-snap-align:start}}
+.fab[hidden]{display:none}
+@media(max-width:820px){
+.cat-head>div{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.cat-head h2{font-size:24px;letter-spacing:-.4px}.cat-head p{margin:0 0 10px;font-size:13px}
+.tools{gap:10px;margin-bottom:14px}
+.catsel{display:none}
+.chips{display:flex;margin:0 -16px;padding:2px 16px}
+.chips button{padding:8px 14px;font-size:13.5px}
+.filters{gap:8px}
+.filters .search{grid-column:1/-1;padding:0 14px;height:42px}
+.filters .sel{display:block}.filters .sel span{display:none}
+.filters .sel select{height:42px;padding:0 12px;font-size:14px}
+.filters .lnk{grid-column:1/-1;order:5;font-size:12.5px;padding:2px 4px}
+.demo-note{display:none}
+.grid{margin-top:2px}
+}
 </style>
 </head>
 <body>
@@ -318,7 +334,7 @@ table.gt{border-collapse:collapse;width:100%;font-size:15px}.gt th,.gt td{paddin
     <div class="filters">
       <button class="lnk" type="button" data-sg>📏 Guía de talles</button>
       <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.500-3.500"/></svg><input id="q" aria-label="Buscar un modelo" placeholder="Buscar un modelo…" autocomplete="off"></label>
-      <label class="sel"><span>Talle</span><select id="talle-filter"><option value="">Todos</option></select></label>
+      <label class="sel"><span>Talle</span><select id="talle-filter"><option value="">Todos los talles</option></select></label>
       <label class="sel"><span>Orden</span><select id="sort"><option value="">Destacados</option><option value="asc">Menor precio</option><option value="desc">Mayor precio</option><option value="az">A–Z</option></select></label>
     </div>
   </div>
@@ -335,7 +351,7 @@ table.gt{border-collapse:collapse;width:100%;font-size:15px}.gt th,.gt td{paddin
   </div>
 </div></section>
 
-<footer><div class="wrap"><span id="foot-info"></span><span>Demo personalizada · Fotos y precios del catálogo de Usmcshoes · No toma pedidos reales</span></div></footer>
+<footer><div class="wrap"><span id="foot-info"></span><span>Demo personalizada · Fotos y precios del catálogo de Usmcshoes · Algunos talles son de ejemplo · No toma pedidos reales</span></div></footer>
 
 <button class="fab" id="fab" type="button">Ver mi pedido (<span class="js-n">0</span>)</button>
 <div class="scrim" id="scrim"></div>
@@ -446,7 +462,7 @@ function renderGrid(){
     return `<article class="card">${tag}<button class="open" type="button" data-open="${p.id}" aria-label="Ver ${esc(p.name)}">${photo(p)}</button><h3>${esc(p.name)}</h3><p class="d">${esc(p.desc)}</p><div class="price">${priceHtml(p)}</div><p class="tl">${(()=>{const av=SIZES.filter(t=>stockOf(p,t)>0);return unknown?'Consultar talle':av.length?`Talles: ${av.join(" · ")}`:'Sin stock'})()}</p><button type="button" class="pick" data-open="${p.id}">${unknown?'Ver modelo':out?'Avisame cuando llegue':'Elegir talle'}</button></div></article>`}).join('')
    :`<div class="none">No encontramos modelos con esos filtros.<br><button type="button" id="clear">Limpiar filtros</button></div>`;
 }
-function renderCount(){const n=cart.reduce((a,i)=>a+i.qty,0);$$('.js-n').forEach(e=>e.textContent=n);$('#fab').hidden=false}
+function renderCount(){const n=cart.reduce((a,i)=>a+i.qty,0);$$('.js-n').forEach(e=>e.textContent=n);$('#fab').hidden=n===0}
 let formKeep=null;
 function keepForm(){const f=$('#co');if(!f)return;formKeep={pay:f.pay.value,mode:f.mode.value,name:f.name.value,phone:f.phone.value,address:f.address.value,note:f.note.value}}
 function restoreForm(){const f=$('#co');if(!f||!formKeep)return;f.mode.value=formKeep.mode;f.pay.value=formKeep.pay||'Efectivo';f.name.value=formKeep.name;f.phone.value=formKeep.phone;f.address.value=formKeep.address;f.note.value=formKeep.note;updTotals()}
