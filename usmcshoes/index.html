@@ -484,6 +484,7 @@ function renderDrawer(){
   const sub=subtotal();
   d.innerHTML=`<div class="dr-h"><h3>Mi pedido</h3><button type="button" data-close aria-label="Cerrar">×</button></div>
   <div class="dr-b">${cart.length?`${cart.map((i,k)=>{const p=prod(i.id);return `<div class="ci">${photo(p)}<div><b>${esc(p.name)}</b><small>Talle ${i.t} · ${money(p.price)}</small></div><div class="qty"><button type="button" data-q="${k}" data-d="-1" aria-label="Menos">−</button><span>${i.qty}</span><button type="button" data-q="${k}" data-d="1" aria-label="Más" ${i.qty>=stockOf(p,i.t)?'disabled':''}>+</button></div></div>`}).join('')}
+  <button class="btn ghost sm" type="button" data-close style="width:100%;margin:2px 0 16px">+ Seguir comprando</button>
   <form id="co" novalidate>
     <div class="seg"><label><input type="radio" name="mode" value="Retiro" checked>Retiro en el local</label><label><input type="radio" name="mode" value="Envío">Envío</label></div>
     <div class="seg"><label><input type="radio" name="pay" value="Efectivo" checked>Efectivo</label><label><input type="radio" name="pay" value="Transferencia">Transferencia</label></div>
@@ -494,7 +495,7 @@ function renderDrawer(){
     <div class="sum"><div><span>Subtotal</span><span>${money(sub)}</span></div><div id="shl" hidden><span>Envío</span><span id="shv"></span></div><div class="tot"><span>Total</span><span id="tv">${money(sub)}</span></div></div>
     <p class="hint" id="fs" hidden></p>
     <button class="btn" type="submit">Confirmar pedido</button><p class="hint" style="margin-top:10px;text-align:center">Todavía no pagás nada: te confirmamos disponibilidad y coordinamos.</p>
-  </form>`:`<div class="empty">Tu pedido está vacío.<br>Elegí un talle en cualquier modelo para sumarlo.</div>`}</div>`;
+  </form>`:`<div class="empty">Tu pedido está vacío.<br>Elegí un talle en cualquier modelo para sumarlo.<br><button class="btn ghost sm" type="button" data-close style="margin-top:14px">Ver modelos</button></div>`}</div>`;
   restoreForm();
 }
 function updTotals(){
@@ -549,7 +550,7 @@ document.addEventListener('click',e=>{
   else if(g('[data-sgclose]')||e.target===$('#sg')){$('#sg').close()}
   else if(g('[data-wl]')){pmWait=true;$('#pm')._draw();$('#wf')?.name.focus()}
   else if(b=g('[data-pt]')){pmSel=+b.dataset.pt;$('#pm')._draw()}
-  else if(g('[data-pmadd]')){if(pmSel&&add($('#pm')._id,pmSel)){$('#pm').close()}}
+  else if(g('[data-pmadd]')){const first=!cart.length;if(pmSel&&add($('#pm')._id,pmSel)){$('#pm').close();if(first)openCart()}}
   else if(g('#open-cart')||g('#fab')){openCart()}
   else if(g('[data-close]')||g('#scrim')){closeCart()}
   else if(b=g('[data-q]')){const i=cart[+b.dataset.q];if(i){i.qty+=+b.dataset.d;if(i.qty<=0)cart.splice(+b.dataset.q,1);saveCart();renderDrawer();rerender()}}
