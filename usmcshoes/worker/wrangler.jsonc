@@ -1,0 +1,14 @@
+{
+  "name": "usmcshoes",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "..", "binding": "ASSETS", "not_found_handling": "none" },
+  // Comparte la base D1 de Bodegón (la cuenta llegó al límite de 10 bases) usando solo tablas usmc_*.
+  "d1_databases": [{ "binding": "DB", "database_name": "bodegon10", "database_id": "b5a1fc9d-f6ac-42c3-b2d4-e756abc26a4f" }],
+  "routes": [
+    { "pattern": "zenix.com.ar/usmcshoes*", "zone_name": "zenix.com.ar" },
+    { "pattern": "www.zenix.com.ar/usmcshoes*", "zone_name": "zenix.com.ar" }
+  ],
+  "workers_dev": true,
+  "observability": { "enabled": true }
+}

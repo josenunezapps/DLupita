@@ -1,0 +1,6 @@
+{
+  "name": "usmcshoes-worker",
+  "private": true,
+  "type": "module",
+  "scripts": { "deploy": "wrangler deploy" }
+}
