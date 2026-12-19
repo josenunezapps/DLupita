@@ -280,8 +280,8 @@ table.gt{border-collapse:collapse;width:100%;font-size:15px}.gt th,.gt td{paddin
 #sg,#pa{max-width:min(460px,94vw)}
 .seg label:has(input:focus-visible){outline:2px solid var(--g);outline-offset:2px}
 
-.card .tl{font-size:13px;color:var(--muted);margin:6px 4px 0}
-.card .pick{margin:12px 2px 2px;height:42px;border-radius:12px;background:var(--g);color:#fff;font-weight:700;font-size:14px;transition:.15s}
+.card .tl{font-size:13px;color:var(--muted);margin:6px 4px 12px}
+.card .pick{margin:auto 2px 2px;height:42px;border-radius:12px;background:var(--g);color:#fff;font-weight:700;font-size:14px;transition:.15s}
 .card .pick:hover{filter:brightness(1.08)}
 .catsel{display:none;width:100%;height:46px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:#fff;font-size:16px}
 @media(max-width:820px){.catsel{display:block}.chips{display:none}.card .pick{height:40px;font-size:13.5px}}
@@ -322,7 +322,7 @@ table.gt{border-collapse:collapse;width:100%;font-size:15px}.gt th,.gt td{paddin
       <label class="sel"><span>Orden</span><select id="sort"><option value="">Destacados</option><option value="asc">Menor precio</option><option value="desc">Mayor precio</option><option value="az">A–Z</option></select></label>
     </div>
   </div>
-  <p class="demo-note">Los precios vienen del catálogo de WhatsApp. Los talles marcados «de muestra» son ficticios. Las cantidades del panel y los pedidos son de prueba.</p>
+  <p class="demo-note">Precios y fotos del catálogo de Usmcshoes. Los talles disponibles de algunos modelos son de ejemplo hasta que el local cargue su stock real.</p>
   <div class="grid" id="grid"></div>
 </div></section>
 
@@ -349,7 +349,7 @@ table.gt{border-collapse:collapse;width:100%;font-size:15px}.gt th,.gt td{paddin
 <script>
 /* Datos de ejemplo + almacenamiento local de la demo (en la versión real esto vive en el servidor). */
 const SIZES=[39,40,41,42,43,44,45];
-const KEY='usmcshoes-catalogo-real-20261219-v1';
+const KEY='usmcshoes-catalogo-real-20261219-v2';
 const money=n=>'$\u00a0'+Math.round(n).toLocaleString('es-AR');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=s=>document.querySelector(s);
@@ -373,7 +373,7 @@ function mergeIG(d){
     for(const p of d.products){
       const sizes=DEMO_SIZE_MODELS[p.id];
       if(Array.isArray(sizes)&&p.stockUnknown===true&&!Object.keys(p.stock||{}).length){
-        p.stock=Object.fromEntries(sizes.map(t=>[t,1]));
+        p.stock=Object.fromEntries(sizes.map(t=>[t,2]));
         p.stockUnknown=false;
         p.tallesDemo=true;
       }
@@ -383,9 +383,9 @@ function mergeIG(d){
   return d;
 }
 function seed(){
- const products=[{"id": "boston-suela", "name": "Boston Suela", "cat": "Zapatillas", "desc": "", "price": 80000, "stock": {}, "stockUnknown": true, "active": true, "featured": true, "img": "catalog:boston-suela", "tag": ""}, {"id": "helsinsky-suela", "name": "Helsinsky Suela", "cat": "Zapatillas", "desc": "", "price": 99999, "stock": {}, "stockUnknown": true, "active": true, "featured": true, "img": "catalog:helsinsky-suela", "tag": ""}, {"id": "frankie-rubi", "name": "Frankie CL Rubí", "cat": "Zapatos", "desc": "Cuero vacuno, forrado en cuero", "price": 140000, "stock": {}, "stockUnknown": true, "active": true, "featured": true, "img": "catalog:frankie-rubi", "tag": ""}, {"id": "ralph-ultra-black", "name": "Ralph Ultra Black", "cat": "Botas", "desc": "", "price": 170000, "stock": {}, "stockUnknown": true, "active": true, "featured": true, "img": "catalog:ralph-ultra-black", "tag": ""}, {"id": "diabolo-azul", "name": "Mocasín Diabolo Azúl", "cat": "Mocasines", "desc": "", "price": 160000, "stock": {}, "stockUnknown": true, "active": true, "featured": true, "img": "catalog:diabolo-azul", "tag": ""}, {"id": "frankie-combi", "name": "Frankie Combi", "cat": "Zapatos", "desc": "Cuero vacuno, forrado en cuero", "price": 130000, "stock": {"39": 1, "40": 1, "41": 1, "42": 1, "43": 1, "44": 1, "45": 1}, "stockUnknown": false, "active": true, "featured": false, "img": "", "tag": ""}, {"id": "ralph-guinda", "name": "Ralph Guinda Brush Off", "cat": "Botas", "desc": "", "price": 180000, "stock": {"39": 1, "40": 1, "41": 1, "42": 1, "43": 1, "44": 1, "45": 1}, "stockUnknown": false, "active": true, "featured": false, "img": "", "tag": ""}, {"id": "frankie-maldo", "name": "Frankie Maldo SP", "cat": "Zapatos", "desc": "", "price": 140000, "stock": {"39": 1}, "stockUnknown": false, "active": true, "featured": false, "img": "", "tag": ""}, {"id": "vincent-crudo", "name": "Vincent Crudo", "cat": "Mocasines", "desc": "", "price": 150000, "stock": {"41": 1, "42": 1}, "stockUnknown": false, "active": true, "featured": false, "img": "", "tag": ""}];
+ const products=[{"id": "boston-suela", "name": "Boston Suela", "cat": "Zapatillas", "desc": "", "price": 80000, "stock": {}, "stockUnknown": true, "active": true, "featured": true, "img": "catalog:boston-suela", "tag": ""}, {"id": "helsinsky-suela", "name": "Helsinsky Suela", "cat": "Zapatillas", "desc": "", "price": 99999, "stock": {}, "stockUnknown": true, "active": true, "featured": true, "img": "catalog:helsinsky-suela", "tag": ""}, {"id": "frankie-rubi", "name": "Frankie CL Rubí", "cat": "Zapatos", "desc": "Cuero vacuno, forrado en cuero", "price": 140000, "stock": {}, "stockUnknown": true, "active": true, "featured": true, "img": "catalog:frankie-rubi", "tag": ""}, {"id": "ralph-ultra-black", "name": "Ralph Ultra Black", "cat": "Botas", "desc": "", "price": 170000, "stock": {}, "stockUnknown": true, "active": true, "featured": true, "img": "catalog:ralph-ultra-black", "tag": ""}, {"id": "diabolo-azul", "name": "Mocasín Diabolo Azul", "cat": "Mocasines", "desc": "", "price": 160000, "stock": {}, "stockUnknown": true, "active": true, "featured": true, "img": "catalog:diabolo-azul", "tag": ""}, {"id": "frankie-combi", "name": "Frankie Combi", "cat": "Zapatos", "desc": "Cuero vacuno, forrado en cuero", "price": 130000, "stock": {"39": 2, "40": 2, "41": 2, "42": 2, "43": 2, "44": 2, "45": 2}, "stockUnknown": false, "active": true, "featured": false, "img": "", "tag": ""}, {"id": "ralph-guinda", "name": "Ralph Guinda Brush Off", "cat": "Botas", "desc": "", "price": 180000, "stock": {"39": 2, "40": 2, "41": 2, "42": 2, "43": 2, "44": 2, "45": 2}, "stockUnknown": false, "active": true, "featured": false, "img": "", "tag": ""}, {"id": "frankie-maldo", "name": "Frankie Maldo SP", "cat": "Zapatos", "desc": "", "price": 140000, "stock": {"39": 1}, "stockUnknown": false, "active": true, "featured": false, "img": "", "tag": ""}, {"id": "vincent-crudo", "name": "Vincent Crudo", "cat": "Mocasines", "desc": "", "price": 150000, "stock": {"41": 1, "42": 1}, "stockUnknown": false, "active": true, "featured": false, "img": "", "tag": ""}];
  const now=Date.now();
- return mergeIG({v:3,products,orders:[{id:1001,ts:now,name:'Cliente demo',phone:'',mode:'Retiro',address:'',note:'Pedido ficticio para probar el panel',status:'nuevo',pay:'Efectivo',items:[{id:'frankie-combi',name:'Frankie Combi',t:42,qty:1,price:130000}]}],waitlist:[],settings:{name:'Usmcshoes',wa:'',address:'',hours:'',shipping:0,freeFrom:0,pin:'1234',alias:'',payNote:''}});
+ return mergeIG({v:3,products,orders:[{id:1000,ts:now-2*864e5,name:'Lucas Benítez',phone:'11 5555 0177',mode:'Envío',address:'Av. Mitre 1234, Villa Adelina',note:'',status:'entregado',pay:'Transferencia',shipping:0,total:150000,items:[{id:'vincent-crudo',name:'Vincent Crudo',t:41,qty:1,price:150000}]},{id:1001,ts:now-36e5,name:'Matías Gómez',phone:'11 5555 0142',mode:'Retiro',address:'',note:'Pedido ficticio para probar el panel',status:'nuevo',pay:'Efectivo',shipping:0,total:130000,items:[{id:'frankie-combi',name:'Frankie Combi',t:42,qty:1,price:130000}]}],waitlist:[],settings:{name:'Usmcshoes',wa:'',address:'',hours:'',shipping:0,freeFrom:0,pin:'1234',alias:'',payNote:''}});
 }
 let db;
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.v===3){d.waitlist??=[];d.settings.alias??='';d.settings.payNote??='';return mergeIG(d)}}catch{}return seed()}
@@ -443,7 +443,7 @@ function renderGrid(){
   $('#grid').innerHTML=rows.length?rows.map(p=>{
     const unknown=p.stockUnknown && totalStock(p)===0; const out=!unknown && totalStock(p)===0;
     const tag=out?'<span class="tag out">Agotado</span>':p.tag?`<span class="tag">${esc(p.tag)}</span>`:offPct(p)?`<span class="tag off">-${offPct(p)}%</span>`:'';
-    return `<article class="card">${tag}<button class="open" type="button" data-open="${p.id}" aria-label="Ver ${esc(p.name)}">${photo(p)}</button><h3>${esc(p.name)}</h3><p class="d">${esc(p.desc)}</p><div class="price">${priceHtml(p)}</div><p class="tl">${(()=>{const av=SIZES.filter(t=>stockOf(p,t)>0);return unknown?'Consultar talle':av.length?`Talles: ${av.join(" · ")}${p.tallesDemo?" · de muestra":""}`:'Sin stock'})()}</p><button type="button" class="pick" data-open="${p.id}">${unknown?'Ver modelo':out?'Avisame cuando llegue':'Elegir talle'}</button></div></article>`}).join('')
+    return `<article class="card">${tag}<button class="open" type="button" data-open="${p.id}" aria-label="Ver ${esc(p.name)}">${photo(p)}</button><h3>${esc(p.name)}</h3><p class="d">${esc(p.desc)}</p><div class="price">${priceHtml(p)}</div><p class="tl">${(()=>{const av=SIZES.filter(t=>stockOf(p,t)>0);return unknown?'Consultar talle':av.length?`Talles: ${av.join(" · ")}`:'Sin stock'})()}</p><button type="button" class="pick" data-open="${p.id}">${unknown?'Ver modelo':out?'Avisame cuando llegue':'Elegir talle'}</button></div></article>`}).join('')
    :`<div class="none">No encontramos modelos con esos filtros.<br><button type="button" id="clear">Limpiar filtros</button></div>`;
 }
 function renderCount(){const n=cart.reduce((a,i)=>a+i.qty,0);$$('.js-n').forEach(e=>e.textContent=n);$('#fab').hidden=false}
@@ -503,7 +503,7 @@ function openGuide(){
 function openProduct(id){
   const p=prod(id);pmSel=null;pmWait=false;const dlg=$('#pm');
   const unknown=p.stockUnknown&&!totalStock(p);
-  const draw=()=>{dlg.innerHTML=`<div class="pm" style="position:relative"><button class="pm-x" type="button" data-pmclose aria-label="Cerrar">×</button>${photo(p,'gallery')}<div class="pm-b"><span class="pill ${totalStock(p)?'ok':'bad'}" style="align-self:flex-start">${unknown?'Consultar talle':totalStock(p)?(p.tag||p.cat):'Agotado'}</span><h2>${esc(p.name)}</h2><div class="price">${priceHtml(p)}</div><p class="d">${p.desc?esc(p.desc)+' · ':''}${esc(p.cat)}</p><b style="font-size:14px;margin-top:6px">Elegí tu talle${p.tallesDemo?" (de muestra)":""}</b><div class="pm-sz">${SIZES.map(t=>{const s=stockOf(p,t)-inCart(id,t);return `<button type="button" data-pt="${t}" class="${pmSel===t?'on':''}" ${s>0?'':'disabled'}><b>${t}</b><small>${unknown?'Sin confirmar':stockOf(p,t)===0?'No disponible':s<=0?'En tu pedido':'Disponible'}</small></button>`}).join('')}</div><button class="btn" type="button" data-pmadd ${pmSel&&p.price>0?'':'disabled'} style="margin-top:8px">${!(p.price>0)?'Precio por confirmar':unknown?'Talles por confirmar':pmSel?`Agregar talle ${pmSel}`:'Elegí un talle'}</button><button class="lnk" type="button" data-sg>📏 Guía de talles</button>${waitHtml(p)}</div></div>`};
+  const draw=()=>{dlg.innerHTML=`<div class="pm" style="position:relative"><button class="pm-x" type="button" data-pmclose aria-label="Cerrar">×</button>${photo(p,'gallery')}<div class="pm-b"><span class="pill ${totalStock(p)?'ok':'bad'}" style="align-self:flex-start">${unknown?'Consultar talle':totalStock(p)?(p.tag||p.cat):'Agotado'}</span><h2>${esc(p.name)}</h2><div class="price">${priceHtml(p)}</div><p class="d">${esc(p.desc||'')}</p><b style="font-size:14px;margin-top:6px">Elegí tu talle</b><div class="pm-sz">${SIZES.map(t=>{const s=stockOf(p,t)-inCart(id,t);return `<button type="button" data-pt="${t}" class="${pmSel===t?'on':''}" ${s>0?'':'disabled'}><b>${t}</b><small>${unknown?'Sin confirmar':stockOf(p,t)===0?'No disponible':s<=0?'En tu pedido':'Disponible'}</small></button>`}).join('')}</div><button class="btn" type="button" data-pmadd ${pmSel&&p.price>0?'':'disabled'} style="margin-top:8px">${!(p.price>0)?'Precio por confirmar':unknown?'Talles por confirmar':pmSel?`Agregar talle ${pmSel}`:'Elegí un talle'}</button><button class="lnk" type="button" data-sg>📏 Guía de talles</button>${waitHtml(p)}</div></div>`};
   dlg._draw=draw;dlg._id=id;draw();dlg.showModal();
 }
 function rerender(){
@@ -592,16 +592,16 @@ function draw(){
 
 function resumen(){
   const live=db.orders.filter(o=>o.status!=='cancelado'),sold=db.orders.filter(o=>o.status==='confirmado'||o.status==='entregado');
-  const low=[];db.products.filter(p=>p.active!==false).forEach(p=>SIZES.forEach(t=>{const s=stockOf(p,t);if(s<=2)low.push({p,t,s})}));
+  const low=[];db.products.filter(p=>p.active!==false).forEach(p=>SIZES.forEach(t=>{const s=stockOf(p,t);if(s>0&&s<=1)low.push({p,t,s})}));
   low.sort((a,b)=>a.s-b.s);
-  const lowN=low.filter(x=>x.s>0).length,outN=low.filter(x=>x.s===0).length;
+  const lowN=low.length;
   const days=[...Array(7)].map((_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-6+i);return d});
   const cnt=days.map(d=>live.filter(o=>o.ts>=d.getTime()&&o.ts<d.getTime()+864e5).length),mx=Math.max(1,...cnt);
   const recent=db.orders.slice().sort((a,b)=>b.ts-a.ts).slice(0,4);
   return `<h2>Resumen</h2><p class="sub">Lo importante de tu tienda, de un vistazo.</p>
   <div class="kpis"><div class="kpi ${nNew()?'al':''}"><small>Pedidos nuevos</small><b>${nNew()}</b></div><div class="kpi"><small>Ventas confirmadas</small><b>${money(sold.reduce((a,o)=>a+orderTotal(o),0))}</b></div><div class="kpi"><small>Productos activos</small><b>${db.products.filter(p=>p.active!==false).length}<span style="font-size:14px;color:var(--muted);font-weight:600"> / ${db.products.length}</span></b></div><div class="kpi ${lowN?'al':''}"><small>Talles por agotarse</small><b>${lowN}</b></div></div>
   <div class="two"><div class="panel"><h3>Pedidos de los últimos 7 días</h3><div class="bars">${cnt.map((c,i)=>`<div><b>${c||''}</b><i style="height:${c/mx*100}%"></i>${days[i].toLocaleDateString('es-AR',{weekday:'short'}).replace('.','')}</div>`).join('')}</div></div>
-  <div class="panel"><h3>Stock bajo (${lowN} por agotarse · ${outN} agotados)</h3><div class="low-list">${low.slice(0,7).map(x=>`<div><span>${esc(x.p.name)} · talle ${x.t}</span><span class="pill ${x.s?'warn':'bad'}">${x.s?`Quedan ${x.s}`:'Agotado'}</span></div>`).join('')||'<p class="hint">Todo con stock suficiente.</p>'}</div><button class="btn ghost sm" style="margin-top:12px" data-tab="stock">Ir a stock por talle</button></div></div>
+  <div class="panel"><h3>Stock bajo (${lowN} por agotarse)</h3><div class="low-list">${low.slice(0,7).map(x=>`<div><span>${esc(x.p.name)} · talle ${x.t}</span><span class="pill ${x.s?'warn':'bad'}">${x.s?`Quedan ${x.s}`:'Agotado'}</span></div>`).join('')||'<p class="hint">Todo con stock suficiente.</p>'}</div><button class="btn ghost sm" style="margin-top:12px" data-tab="stock">Ir a stock por talle</button></div></div>
   <div class="panel"><h3>Últimos pedidos</h3><div class="low-list">${recent.map(o=>`<div><span><b>#${o.id}</b> · ${esc(o.name)} <small style="color:var(--muted)">${fdate(o.ts)}</small></span><span>${money(orderTotal(o))} <span class="pill ${o.status}">${o.status}</span></span></div>`).join('')}</div><button class="btn ghost sm" style="margin-top:12px" data-tab="pedidos">Ver todos los pedidos</button></div>`;
 }
 
