@@ -57,7 +57,7 @@ header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.96);backdro
 .hero>.wrap{width:100%;position:relative;z-index:2}
 .hero-img{position:absolute;right:0;top:0;bottom:0;width:62%}
 .hero-img img{width:100%;height:100%;object-fit:cover;object-position:center 60%}
-.hero-img::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#eceef1 0%,rgba(236,238,241,.7) 16%,rgba(236,238,241,0) 40%)}
+.hero .hero-btn-m{display:none}.hero-img::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#eceef1 0%,rgba(236,238,241,.7) 16%,rgba(236,238,241,0) 40%)}
 .hero-in{max-width:500px;padding:40px 0}
 .chip{display:inline-block;background:#dcebf0;color:#1d4a5a;font-size:13px;font-weight:600;padding:6px 14px;border-radius:999px}
 .hero h1{font-size:52px;line-height:1.02;font-weight:800;letter-spacing:-1.6px;margin:20px 0 18px}
@@ -250,7 +250,7 @@ table.mat{border-collapse:collapse;width:100%;min-width:620px;font-size:14px}
   .nav{height:60px;gap:10px}.menu{display:none}.logo{font-size:20px;margin-right:auto}
   .cart-btn span{display:none}.cart-btn{padding:9px 12px}
   .hero{display:block;min-height:0}
-  .hero-img{position:relative;width:auto;height:240px;margin:0 16px 20px;border-radius:16px;overflow:hidden}.hero-img::after{display:none}
+  .hero-img{position:relative;width:auto;height:240px;margin:0 16px 16px;border-radius:16px;overflow:hidden}.hero-img::after{display:none}.hero-in .btn-g{display:none}.hero-in{padding-bottom:6px}.hero .hero-btn-m{display:flex;margin:0 16px 24px}
   .hero-in{padding:22px 0 16px}.hero h1{font-size:36px}.hero p{font-size:15px}
   .btn-g{display:flex;justify-content:center}
   .feats .wrap{grid-template-columns:1fr 1fr;gap:14px 10px}.ft svg{width:26px;height:26px}.ft small{display:none}
@@ -333,7 +333,7 @@ table.gt{border-collapse:collapse;width:100%;font-size:15px}.gt th,.gt td{paddin
 
 <section class="hero" id="inicio"><div class="wrap">
   <div class="hero-in"><span class="chip">Hecho a mano en Argentina</span><h1>Calzado para caballeros, hecho a mano</h1><p>Elegí tu modelo y mirá al instante qué talles hay en stock. En esta demo podés probar cómo se hace un pedido, sin comprar ni pagar.</p><a href="#catalogo" class="btn-g">Ver catálogo →</a></div>
-</div><div class="hero-img"><img src="img/hero.webp" alt="Zapatos Frankie CL Rubí de Usmcshoes"></div></section>
+</div><div class="hero-img"><img src="img/hero.webp" alt="Zapatos Frankie CL Rubí de Usmcshoes"></div><a href="#catalogo" class="btn-g hero-btn-m">Ver catálogo →</a></section>
 
 <section class="feats"><div class="wrap">
   <div class="ft"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 16c3 0 4-5 8-5s5 5 8 5v3H4z"/></svg><div><b>Hecho a mano</b><small>En Argentina</small></div></div>
