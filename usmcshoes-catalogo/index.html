@@ -310,6 +310,9 @@ table.gt{border-collapse:collapse;width:100%;font-size:15px}.gt th,.gt td{paddin
 .card h3{min-height:2.5em;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pm-sz{gap:6px}.pm-sz button{min-width:0;padding:8px 2px}.pm-sz button small{font-size:10px;white-space:nowrap}
 }
+.card{cursor:pointer}
+.card .tl{margin-bottom:6px}
+.card .open{pointer-events:none}
 </style>
 </head>
 <body>
@@ -465,7 +468,7 @@ function renderGrid(){
   $('#grid').innerHTML=rows.length?rows.map(p=>{
     const unknown=p.stockUnknown && totalStock(p)===0; const out=!unknown && totalStock(p)===0;
     const tag=out?'<span class="tag out">Agotado</span>':p.tag?`<span class="tag">${esc(p.tag)}</span>`:offPct(p)?`<span class="tag off">-${offPct(p)}%</span>`:'';
-    return `<article class="card">${tag}<button class="open" type="button" data-open="${p.id}" aria-label="Ver ${esc(p.name)}">${photo(p)}</button><h3>${esc(p.name)}</h3><p class="d">${esc(p.desc)}</p><div class="price">${priceHtml(p)}</div><p class="tl">${(()=>{const av=SIZES.filter(t=>stockOf(p,t)>0);return unknown?'Consultar talle':av.length?`Talles: ${av.join(" · ")}`:'Sin stock'})()}</p><button type="button" class="pick" data-open="${p.id}">${unknown?'Ver modelo':out?'Avisame cuando llegue':'Elegir talle'}</button></div></article>`}).join('')
+    return `<article class="card" data-open="${p.id}">${tag}<button class="open" type="button" data-open="${p.id}" aria-label="Ver ${esc(p.name)}">${photo(p)}</button><h3>${esc(p.name)}</h3><p class="d">${esc(p.desc)}</p><div class="price">${priceHtml(p)}</div><p class="tl">${(()=>{const av=SIZES.filter(t=>stockOf(p,t)>0);return unknown?'Consultar talle':av.length?`Talles: ${av.join(" · ")}`:'Sin stock'})()}</p></div></article>`}).join('')
    :`<div class="none">No encontramos modelos con esos filtros.<br><button type="button" id="clear">Limpiar filtros</button></div>`;
 }
 function renderCount(){const n=cart.reduce((a,i)=>a+i.qty,0);$$('.js-n').forEach(e=>e.textContent=n);$('#fab').hidden=n===0}
