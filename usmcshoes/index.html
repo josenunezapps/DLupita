@@ -764,7 +764,7 @@ document.addEventListener('click',e=>{
   else if(g('[data-price]')){openPrice()}
   else if(g('[data-paclose]')||e.target===$('#pa')){dlgPa().close()}
   else if(g('#csv')){exportCsv()}
-  else if(b=g('[data-wdone]')){const w=db.waitlist.find(w=>w.id===+b.dataset.wdone);w.done=true;draw();act(()=>api('admin/wait/'+w.id,{method:'PUT'}))}
+  else if(b=g('[data-wdone]')){const w=db.waitlist.find(w=>w.id===+b.dataset.wdone);if(!w||!confirm(`¿Ya le avisaste a ${w.name}?\n\nAl marcarlo como listo se saca de la lista de espera.`))return;w.done=true;draw();act(()=>api('admin/wait/'+w.id,{method:'PUT'}))}
   else if(g('[data-dup]')){const c=JSON.parse(JSON.stringify(editing));c.id='p'+Date.now().toString(36);c.name+=' (copia)';c.active=false;c._new=true;editing=c;paintEdit();toast('Copia lista: cambiá lo que quieras y guardá')}
   else if(g('[data-del]')){if(confirm(`¿Eliminar "${editing.name}"? Esto no se puede deshacer.`)){const did=editing.id;dlgEd().close();act(()=>api('admin/product/'+encodeURIComponent(did),{method:'DELETE'}),'Producto eliminado')}}
   else if(g('#exp')){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,1)],{type:'application/json'}));a.download='usmcshoes-demo.json';a.click()}
