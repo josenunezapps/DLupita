@@ -380,7 +380,7 @@ const stockOf=(p,t)=>Math.max(0,+p.stock?.[t]||0);
 const API='api/';
 let TOKEN='';try{TOKEN=localStorage.getItem('usmc-token')||''}catch{}
 let db={products:[],orders:[],waitlist:[],settings:{name:'Usmcshoes',wa:'',address:'',hours:'',shipping:0,freeFrom:0,alias:'',payNote:''}};
-let pending=0,loaded=false,loadErr=false,adminSynced=false;
+let pending=0,loaded=false,loadErr=false,adminSynced=false,lastSig='';
 async function api(path,opt={}){
   const r=await fetch(API+path,{method:opt.method||'GET',headers:{'Content-Type':'application/json',...(TOKEN?{Authorization:'Bearer '+TOKEN}:{})},body:opt.body?JSON.stringify(opt.body):undefined});
   let d={};try{d=await r.json()}catch{}
@@ -394,11 +394,12 @@ async function refresh(){
   try{
     if(adminMode()){const d=await api('admin/data');if(pending>0)return;db=d;if(!adminSynced){adminSynced=true;window.__syncSeen&&window.__syncSeen()}}
     else{const d=await api('catalog');if(pending>0)return;db.products=d.products;db.settings=d.settings}
+    const sig=JSON.stringify(adminMode()?db:[db.products,db.settings]);if(loaded&&sig===lastSig)return;lastSig=sig;
     loaded=true;loadErr=false;
   }catch(e){if(!loaded)loadErr=true}
   window.rerender&&window.rerender();
 }
-async function act(fn,okMsg){pending++;try{await fn();if(okMsg)toast(okMsg)}catch(e){toast(e.message)}finally{pending--}await refresh()}
+async function act(fn,okMsg){lastSig='';pending++;try{await fn();if(okMsg)toast(okMsg)}catch(e){toast(e.message)}finally{pending--}await refresh()}
 const stT={};
 function queueStock(id,size,qty){const k=id+'|'+size;if(stT[k])clearTimeout(stT[k]);else pending++;stT[k]=setTimeout(async()=>{delete stT[k];try{await api('admin/stock',{method:'PUT',body:{id,size,qty}})}catch(e){toast(e.message)}finally{pending--;if(!pending)refresh()}},500)}
 setInterval(()=>{if(!document.hidden)refresh()},15000);
@@ -595,6 +596,14 @@ const baseTitle=document.title;
 function title(){const n=nNew();document.title=!root.hidden&&ses()?(n?`(${n}) `:'')+'Panel · '+db.settings.name:baseTitle}
 
 function draw(){
+  const _t=root.querySelector('.ad-tabs'),_m=root.querySelector('.mat-wrap'),_s=root.scrollTop,tl=_t?_t.scrollLeft:0,ml=_m?_m.scrollLeft:0;
+  draw0();
+  const t2=root.querySelector('.ad-tabs'),m2=root.querySelector('.mat-wrap');
+  if(t2){t2.scrollLeft=tl;const on=t2.querySelector('.on');if(on){const r=on.getBoundingClientRect(),q=t2.getBoundingClientRect();if(r.left<q.left)t2.scrollLeft-=q.left-r.left+12;else if(r.right>q.right)t2.scrollLeft+=r.right-q.right+12}}
+  if(m2)m2.scrollLeft=ml;
+  root.scrollTop=_s;
+}
+function draw0(){
   if(!ses()){root.innerHTML=`<div class="ad-login"><form class="ad-card" id="lg"><a class="logo" href="#inicio"><b>USMC</b><span>SHOES</span></a><h1>Panel de administración</h1><p>Ingresá con tu contraseña para gestionar productos, stock y pedidos.</p><label class="f">Contraseña<input name="pw" type="password" autocomplete="current-password" autofocus></label><button class="btn" style="margin-top:14px">Entrar</button><p class="hint" style="margin-top:12px"><a href="#inicio" style="text-decoration:underline">← Volver a la tienda</a></p></form></div>`;return}
   const nn=nNew();
   root.innerHTML=`<div class="ad-top"><div class="ad-bar"><span class="logo"><b>USMC</b><span>SHOES</span></span><span class="tagline">Panel</span><span class="sp"></span><a class="btn ghost sm" href="#inicio">Ver tienda</a><button class="btn ghost sm" id="logout" type="button">Salir</button></div><nav class="ad-tabs">${TABS.map(([k,l])=>`<button type="button" data-tab="${k}" class="${tab===k?'on':''}">${l}${k==='pedidos'&&nn?`<span class="bd">${nn}</span>`:''}${k==='clientes'&&nWait()?`<span class="bd">${nWait()}</span>`:''}</button>`).join('')}</nav></div><main class="ad-main" id="ad-main">${({resumen,pedidos,clientes,productos,stock,ajustes})[tab]()}</main>`;
