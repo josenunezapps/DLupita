@@ -28,7 +28,7 @@ function renderGrid(){
   $('#grid').innerHTML=rows.length?rows.map(p=>{
     const out=totalStock(p)===0;
     const tag=out?'<span class="tag out">Agotado</span>':p.tag?`<span class="tag">${esc(p.tag)}</span>`:offPct(p)?`<span class="tag off">-${offPct(p)}%</span>`:'';
-    return `<article class="card">${tag}<button class="open" type="button" data-open="${p.id}" aria-label="Ver ${esc(p.name)}">${photo(p)}</button><h3>${esc(p.name)}</h3><p class="d">${esc(p.desc)}</p><div class="price">${priceHtml(p)}</div><p class="tl">${(()=>{const av=SIZES.filter(t=>stockOf(p,t)>0);return av.length?`Talles ${av[0]}–${av[av.length-1]}`:'Sin stock'})()}</p><button type="button" class="pick" data-open="${p.id}">${out?'Avisame cuando llegue':'Elegir talle <span aria-hidden="true">→</span>'}</button></div></article>`}).join('')
+    return `<article class="card">${tag}<button class="open" type="button" data-open="${p.id}" aria-label="Ver ${esc(p.name)}">${photo(p)}</button><h3>${esc(p.name)}</h3><p class="d">${esc(p.desc)}</p><div class="price">${priceHtml(p)}</div><p class="tl">${(()=>{const av=SIZES.filter(t=>stockOf(p,t)>0);return av.length?`Talles ${av[0]}–${av[av.length-1]}`:'Sin stock'})()}</p><button type="button" class="pick" data-open="${p.id}">${out?'Avisame cuando llegue':'Elegir talle'}</button></div></article>`}).join('')
    :`<div class="none">No encontramos modelos con esos filtros.<br><button type="button" id="clear">Limpiar filtros</button></div>`;
 }
 function renderCount(){const n=cart.reduce((a,i)=>a+i.qty,0);$$('.js-n').forEach(e=>e.textContent=n);$('#fab').hidden=false}
