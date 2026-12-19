@@ -278,7 +278,7 @@ table.mat{border-collapse:collapse;width:100%;min-width:620px;font-size:14px}
 .wl{display:grid;gap:8px;background:var(--soft);border-radius:12px;padding:12px;margin-top:4px;font-size:13px}
 .wl-r{display:grid;grid-template-columns:70px 1fr;gap:8px}.wl-r input:last-child{grid-column:1/-1}
 .wl select,.wl input{border:1px solid #d5dae0;border-radius:8px;padding:9px 10px;font-size:14px;background:#fff;min-width:0}
-.payb{background:var(--gl);border-radius:10px;padding:12px;font-size:14px;color:var(--ink)!important;margin-bottom:12px}.payb b{font-size:17px;user-select:all}
+.payb{background:var(--gl);border-radius:10px;padding:12px;font-size:14px;color:var(--ink)!important;margin-bottom:12px}.payb b{font-size:17px;user-select:all}.payb{display:flex;flex-direction:column;gap:6px;text-align:left}.payb[hidden]{display:none}.payb small{font-size:12.5px;color:var(--muted)}.pr2{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.pr2 span{font-size:12.5px;color:var(--muted);min-width:78px}.pr2 b{font-size:15px;word-break:break-all;flex:1}.cp{border:1px solid var(--g);color:var(--g2);background:#fff;border-radius:8px;padding:5px 10px;font-size:12.5px;font-weight:700}
 table.gt{border-collapse:collapse;width:100%;font-size:15px}.gt th,.gt td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left}.gt th{font-size:12.5px;color:var(--muted)}
 .cust{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}.cust:last-child{border:0}
 .cust small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
@@ -386,7 +386,7 @@ const $$=s=>[...document.querySelectorAll(s)];
 const stockOf=(p,t)=>Math.max(0,+p.stock?.[t]||0);
 const API='api/';
 let TOKEN='';try{TOKEN=localStorage.getItem('usmc-token')||''}catch{}
-let db={products:[],orders:[],waitlist:[],settings:{name:'Usmcshoes',wa:'',address:'',hours:'',shipping:0,freeFrom:0,alias:'',payNote:''}};
+let db={products:[],orders:[],waitlist:[],settings:{name:'Usmcshoes',wa:'',address:'',hours:'',shipping:0,freeFrom:0,alias:'',payNote:'',holder:'',cbu:'',bank:''}};
 try{const c=JSON.parse(localStorage.getItem('usmc-cat-v1')||'null');if(c&&Array.isArray(c.products)&&c.products.length){db.products=c.products;db.settings=c.settings||db.settings}}catch{}
 let pending=0,loaded=!!db.products.length,loadErr=false,adminSynced=false,lastSig='';
 async function api(path,opt={}){
@@ -439,6 +439,9 @@ let cart=[];try{cart=JSON.parse(sessionStorage.getItem('usmc-real-cart-v1')||'[]
 let lastOrder=null,pmSel=null,pmWait=false;
 const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const saveCart=()=>{try{sessionStorage.setItem('usmc-real-cart-v1',JSON.stringify(cart))}catch{}};
+const hasPay=s=>!!(s&&(s.alias||s.cbu));
+const payHtml=s=>hasPay(s)?`<b style="font-size:14px">Datos para transferir</b>${s.holder?`<div class="pr2"><span>Titular</span><b>${esc(s.holder)}</b></div>`:''}${s.bank?`<div class="pr2"><span>Banco</span><b>${esc(s.bank)}</b></div>`:''}${s.cbu?`<div class="pr2"><span>CBU / CVU</span><b>${esc(s.cbu)}</b><button type="button" class="cp" data-copy="${esc(s.cbu)}">Copiar</button></div>`:''}${s.alias?`<div class="pr2"><span>Alias</span><b>${esc(s.alias)}</b><button type="button" class="cp" data-copy="${esc(s.alias)}">Copiar</button></div>`:''}${s.payNote?`<small>${esc(s.payNote)}</small>`:''}<small>Una vez que confirmemos tu pedido, transferí el total y mandanos el comprobante por WhatsApp.</small>`:`<b style="font-size:14px">Transferencia</b><small>Después de confirmar tu pedido, el local te pasa los datos para transferir por WhatsApp.</small>`;
+const payText=s=>hasPay(s)?'Datos para transferir:\n'+[s.holder&&'Titular: '+s.holder,s.bank&&'Banco: '+s.bank,s.cbu&&'CBU/CVU: '+s.cbu,s.alias&&'Alias: '+s.alias,s.payNote].filter(Boolean).join('\n'):'';
 const priceLabel=p=>p.price>0?money(p.price):'Consultar precio';
 const priceHtml=p=>`${priceLabel(p)}${p.oldPrice>p.price?` <s class="old">${money(p.oldPrice)}</s>`:''}`;
 const offPct=p=>p.oldPrice>p.price?Math.round((1-p.price/p.oldPrice)*100):0;
@@ -478,7 +481,7 @@ function renderDrawer(){
   if(lastOrder){
     const o=lastOrder,wa=String(db.settings.wa||'').replace(/\D/g,'');
     const txt=`Hola! Hice el pedido #${o.id} en la web.\n`+o.items.map(i=>`• ${i.qty} × ${i.name} (talle ${i.t})`).join('\n')+`\nTotal: ${money(o.total)}\n${o.mode==='Envío'?'Envío a '+o.address:'Retiro en el local'}\nPago: ${o.pay||'Efectivo'}`;
-    d.innerHTML=`<div class="dr-h"><h3>Pedido enviado</h3><button type="button" data-close aria-label="Cerrar">×</button></div><div class="dr-b"><div class="ok"><div class="big">✓</div><h3>¡Gracias, ${esc(o.name.split(' ')[0])}!</h3><p>Recibimos tu pedido <b>#${o.id}</b> por ${money(o.total)}. Te vamos a escribir al ${esc(o.phone)} para confirmar y coordinar el pago${o.mode==='Envío'?' y el envío':' y el retiro'}.</p>${o.pay==='Transferencia'&&db.settings.alias?`<p class="payb">Podés transferir a este alias:<br><b>${esc(db.settings.alias)}</b>${db.settings.payNote?`<br><small>${esc(db.settings.payNote)}</small>`:''}</p>`:''}${wa?`<a class="btn" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(txt)}">Avisar por WhatsApp</a>`:''}<button class="btn ghost" type="button" data-close>Seguir viendo modelos</button><p class="hint" style="margin-top:14px">Demo: el pedido ya aparece en el panel de administración.</p></div></div>`;return}
+    d.innerHTML=`<div class="dr-h"><h3>Pedido enviado</h3><button type="button" data-close aria-label="Cerrar">×</button></div><div class="dr-b"><div class="ok"><div class="big">✓</div><h3>¡Gracias, ${esc(o.name.split(' ')[0])}!</h3><p>Recibimos tu pedido <b>#${o.id}</b> por ${money(o.total)}. Te vamos a escribir al ${esc(o.phone)} para confirmar y coordinar el pago${o.mode==='Envío'?' y el envío':' y el retiro'}.</p>${o.pay==='Transferencia'?`<div class="payb">${payHtml(db.settings)}</div>`:''}${wa?`<a class="btn" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(txt)}">Avisar por WhatsApp</a>`:''}<button class="btn ghost" type="button" data-close>Seguir viendo modelos</button><p class="hint" style="margin-top:14px">Demo: el pedido ya aparece en el panel de administración.</p></div></div>`;return}
   cleanCart();
   const sub=subtotal();
   d.innerHTML=`<div class="dr-h"><h3>Mi pedido</h3><button type="button" data-close aria-label="Cerrar">×</button></div>
@@ -487,6 +490,7 @@ function renderDrawer(){
   <form id="co" novalidate>
     <div class="seg"><label><input type="radio" name="mode" value="Retiro" checked>Retiro en el local</label><label><input type="radio" name="mode" value="Envío">Envío</label></div>
     <div class="seg"><label><input type="radio" name="pay" value="Efectivo" checked>Efectivo</label><label><input type="radio" name="pay" value="Transferencia">Transferencia</label></div>
+    <div class="payb" id="tbox" hidden>${payHtml(db.settings)}</div>
     <label class="f">Nombre y apellido<input name="name" required autocomplete="name" maxlength="60"></label>
     <label class="f">Teléfono / WhatsApp<input name="phone" required inputmode="tel" autocomplete="tel" maxlength="25"></label>
     <label class="f" id="addr" hidden>Dirección de entrega<input name="address" autocomplete="street-address" maxlength="120"></label>
@@ -555,7 +559,8 @@ document.addEventListener('click',e=>{
   else if(b=g('[data-q]')){const i=cart[+b.dataset.q];if(i){i.qty+=+b.dataset.d;if(i.qty<=0)cart.splice(+b.dataset.q,1);saveCart();renderDrawer();rerender()}}
   else if(e.target===$('#pm')){$('#pm').close()}
 });
-document.addEventListener('change',e=>{if(e.target.name==='mode')updTotals();if(e.target.id==='catsel'){category=e.target.value;rerender()}});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-copy]');if(!b)return;const v=b.dataset.copy;const ok=()=>{b.textContent='¡Copiado!';setTimeout(()=>b.textContent='Copiar',1500)};if(navigator.clipboard)navigator.clipboard.writeText(v).then(ok,()=>{});else{const t=document.createElement('textarea');t.value=v;document.body.appendChild(t);t.select();try{document.execCommand('copy');ok()}catch(_){}t.remove()}});
+document.addEventListener('change',e=>{if(e.target.name==='mode')updTotals();if(e.target.name==='pay'){const b=document.getElementById('tbox');if(b)b.hidden=e.target.value!=='Transferencia'}if(e.target.id==='catsel'){category=e.target.value;rerender()}});
 document.addEventListener('input',e=>{if(e.target.closest&&e.target.closest('#co'))e.target.style.borderColor=''});
 document.addEventListener('submit',e=>{
   if(e.target.id==='wf'){e.preventDefault();const f=e.target,id=$('#pm')._id;
@@ -643,7 +648,7 @@ function olist(){
   const q=norm(oq.trim());
   const list=db.orders.filter(o=>groups[oview].includes(o.status)&&(!q||norm(`#${o.id} ${o.name} ${o.phone}`).includes(q))).sort((a,b)=>b.ts-a.ts);
   const card=o=>{
-    const msg=`Hola ${o.name.split(' ')[0]}! Te escribimos de ${db.settings.name} por el pedido #${o.id} que hiciste en la web:\n`+o.items.map(i=>`• ${i.qty} × ${i.name} (talle ${i.t}) · ${money(i.price*i.qty)}`).join('\n')+(o.shipping?`\nEnvío: ${money(o.shipping)}`:'')+`\nTotal: ${money(orderTotal(o))}\n${o.mode==='Envío'?'Envío a '+o.address:'Retiro en el local'} · Pago: ${o.pay||'Efectivo'}`+(o.status==='nuevo'?'\n\n¿Confirmás el pedido?':o.status==='confirmado'?`\n\nTu pedido está confirmado. ¿Coordinamos ${o.mode==='Envío'?'la entrega':'el retiro'}?`:'');
+    const msg=`Hola ${o.name.split(' ')[0]}! Te escribimos de ${db.settings.name} por el pedido #${o.id} que hiciste en la web:\n`+o.items.map(i=>`• ${i.qty} × ${i.name} (talle ${i.t}) · ${money(i.price*i.qty)}`).join('\n')+(o.shipping?`\nEnvío: ${money(o.shipping)}`:'')+`\nTotal: ${money(orderTotal(o))}\n${o.mode==='Envío'?'Envío a '+o.address:'Retiro en el local'} · Pago: ${o.pay||'Efectivo'}`+(o.status==='nuevo'?'\n\n¿Confirmás el pedido?':o.status==='confirmado'?`\n\nTu pedido está confirmado. ¿Coordinamos ${o.mode==='Envío'?'la entrega':'el retiro'}?`:'')+(o.pay==='Transferencia'&&o.status!=='cancelado'&&hasPay(db.settings)?'\n\n'+payText(db.settings):'');
     const wa=`https://wa.me/${waNum(o.phone)}?text=${encodeURIComponent(msg)}`;
     return `<div class="ord ${o.status}"><div class="ord-h"><div><b>#${o.id} · ${esc(o.name)}</b><small>${fdate(o.ts)} · ${esc(o.phone)}</small></div><span class="pill ${o.status}">${o.status}</span></div>
     <ul>${o.items.map(i=>`<li><span>${i.qty} × ${esc(i.name)} · talle ${i.t}</span><span>${money(i.price*i.qty)}</span></li>`).join('')}${o.shipping?`<li><span>Envío</span><span>${money(o.shipping)}</span></li>`:''}</ul>
@@ -694,8 +699,13 @@ function ajustes(){
   <label class="f">Horarios<input name="hours" value="${esc(s.hours)}" maxlength="80"></label>
   <label class="f">Costo de envío ($)<input name="shipping" type="number" min="0" value="${+s.shipping||0}"></label>
   <label class="f">Envío gratis desde ($, 0 = nunca)<input name="freeFrom" type="number" min="0" value="${+s.freeFrom||0}"></label>
-  <label class="f">Alias para transferencias<input name="alias" value="${esc(s.alias)}" maxlength="40" placeholder="ej. usmcshoes.mp"></label>
-  <label class="f">Nota de pago (opcional)<input name="payNote" value="${esc(s.payNote)}" maxlength="90" placeholder="Titular, banco, etc."></label></div>
+  </div>
+  <h3 style="margin:22px 0 4px;font-size:16px">Datos para transferencias</h3><p class="hint" style="margin-bottom:10px">Se muestran al cliente cuando elige «Transferencia». Completá al menos el alias o el CBU/CVU.</p><div class="form-g">
+  <label class="f">Titular de la cuenta<input name="holder" value="${esc(s.holder)}" maxlength="60" placeholder="Nombre y apellido"></label>
+  <label class="f">Banco o billetera<input name="bank" value="${esc(s.bank)}" maxlength="40" placeholder="ej. Mercado Pago, Banco Nación"></label>
+  <label class="f">CBU / CVU<input name="cbu" inputmode="numeric" value="${esc(s.cbu)}" maxlength="22" placeholder="22 números"></label>
+  <label class="f">Alias<input name="alias" value="${esc(s.alias)}" maxlength="40" placeholder="ej. usmcshoes.mp"></label>
+  <label class="f full">Nota de pago (opcional)<input name="payNote" value="${esc(s.payNote)}" maxlength="90" placeholder="ej. Mandá el comprobante por WhatsApp"></label></div>
   <button class="btn" style="margin-top:16px;max-width:240px">Guardar ajustes</button></form>
   <div class="panel"><h3>Contraseña del panel</h3><form id="pwf" class="form-g"><label class="f">Contraseña actual<input name="current" type="password" autocomplete="current-password" required></label><label class="f">Contraseña nueva (mínimo 8)<input name="next" type="password" autocomplete="new-password" minlength="8" required></label><label class="f">Repetir contraseña nueva<input name="next2" type="password" autocomplete="new-password" minlength="8" required></label><div class="f full"><button class="btn sm" style="max-width:240px">Cambiar contraseña</button></div></form></div>
   <div class="panel"><h3>Copia de seguridad</h3><p class="hint" style="margin-bottom:12px">Todo se guarda en el servidor y se ve igual desde cualquier celular o computadora. Para tener el panel como una app en el celular: en Chrome, menú ⋮ → «Instalar app» o «Agregar a la pantalla de inicio».</p><div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost sm" type="button" id="exp">Descargar copia (JSON)</button></div></div>`;
@@ -782,7 +792,7 @@ document.addEventListener('submit',e=>{
   if(e.target.id==='pf2'){e.preventDefault();const plan=paPlan();if(!plan.length){toast('No hay productos para ajustar');return}const ups=plan.map(({p,to})=>({id:p.id,price:to}));dlgPa().close();act(()=>api('admin/prices',{method:'POST',body:{updates:ups}}),`Precios actualizados en ${plan.length} productos`);return}
   if(e.target.id==='lg'){e.preventDefault();const box=e.target;api('login',{method:'POST',body:{password:box.pw.value}}).then(d=>{TOKEN=d.token;try{localStorage.setItem('usmc-token',TOKEN)}catch{}adminSynced=false;draw();refresh()}).catch(err=>{toast(err.message);box.pw.value=''})}
   else if(e.target.id==='pwf'){e.preventDefault();const f=e.target;if(f.next.value!==f.next2.value){toast('Las contraseñas nuevas no coinciden');return}act(()=>api('admin/password',{method:'POST',body:{current:f.current.value,next:f.next.value}}),'Contraseña cambiada').then(()=>{const x=$('#pwf');if(x)x.reset()})}
-  else if(e.target.id==='sf'){e.preventDefault();const f=e.target;const sv={name:f.name.value.trim()||'Usmcshoes',wa:f.wa.value.trim(),address:f.address.value.trim(),hours:f.hours.value.trim(),alias:f.alias.value.trim(),payNote:f.payNote.value.trim(),shipping:Math.max(0,+f.shipping.value||0),freeFrom:Math.max(0,+f.freeFrom.value||0)};Object.assign(db.settings,sv);act(()=>api('admin/settings',{method:'PUT',body:{settings:sv}}),'Ajustes guardados')}
+  else if(e.target.id==='sf'){e.preventDefault();const f=e.target;const sv={name:f.name.value.trim()||'Usmcshoes',wa:f.wa.value.trim(),address:f.address.value.trim(),hours:f.hours.value.trim(),alias:f.alias.value.trim(),payNote:f.payNote.value.trim(),holder:f.holder.value.trim(),bank:f.bank.value.trim(),cbu:f.cbu.value.replace(/\D/g,''),shipping:Math.max(0,+f.shipping.value||0),freeFrom:Math.max(0,+f.freeFrom.value||0)};Object.assign(db.settings,sv);act(()=>api('admin/settings',{method:'PUT',body:{settings:sv}}),'Ajustes guardados')}
   else if(e.target.id==='ef'){
     e.preventDefault();const f=e.target,v=n=>f[n].value.trim();
     if(!v('name')){f.name.focus();toast('Poné un nombre');return}
