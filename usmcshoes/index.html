@@ -250,13 +250,15 @@ table.mat{border-collapse:collapse;width:100%;min-width:620px;font-size:14px}
   .wrap{padding:0 16px}
   .nav{height:60px;gap:10px}.menu{display:none}.logo{font-size:20px;margin-right:auto}
   .cart-btn span{display:none}.cart-btn{padding:9px 12px}
-  .hero{display:flex;flex-direction:column;align-items:stretch;min-height:0;padding-top:22px}
+  .hero{display:flex;flex-direction:column;align-items:stretch;min-height:min(600px,calc(100svh - 70px));padding:30px 0 28px;background:#0d1411}
   .hero>.wrap,.hero-in{display:contents}
-  .hero .chip{order:1;align-self:flex-start;margin:0 16px}
-  .hero h1{order:2;font-size:36px;margin:14px 16px 16px}
-  .hero-img{order:3;position:relative;width:auto;height:240px;margin:0 16px 16px;border-radius:16px;overflow:hidden;flex:none}.hero-img::after{display:none}
-  .hero p{order:4;font-size:15px;margin:0 16px}
-  .hero-in .btn-g{display:none}.hero .hero-btn-m{order:5;display:flex;margin:20px 16px 26px}
+  .hero-img{position:absolute;left:0;right:0;bottom:0;top:auto;width:auto;height:min(430px,64%);margin:0;border-radius:0;z-index:0}
+  .hero-img img{object-position:center 55%}
+  .hero-img::after{display:block;content:'';position:absolute;inset:0;background:linear-gradient(180deg,#0d1411 0%,rgba(13,20,17,.82) 28%,rgba(13,20,17,.42) 58%,rgba(13,20,17,.72) 100%)}
+  .hero .chip{order:1;align-self:flex-start;margin:0 16px;position:relative;z-index:2;background:rgba(255,255,255,.16);color:#fff;backdrop-filter:blur(4px)}
+  .hero h1{order:2;font-size:36px;margin:16px 16px 14px;position:relative;z-index:2;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.35)}
+  .hero p{order:3;font-size:15.5px;margin:0 16px 28px;position:relative;z-index:2;color:rgba(255,255,255,.88)}
+  .hero-in .btn-g{display:none}.hero .hero-btn-m{order:4;display:flex;margin:auto 16px 0;position:relative;z-index:2}
   .btn-g{display:flex;justify-content:center}
   .feats .wrap{grid-template-columns:1fr 1fr;gap:14px 10px}.ft svg{width:26px;height:26px}.ft small{display:none}
   .catalog{padding:30px 0 90px}
