@@ -1,4 +1,4 @@
-// Club LC Burger: tarjeta de sellos integrada en la tienda y en el panel (motor de Zenix Club).
+// Club Locos por los Sabores: tarjeta de sellos integrada en la tienda y en el panel (motor de Zenix Club).
 // Usa las variables globales de la tienda (data, cart, draft, API, modal, toast, money, e, $) y del panel (api, admin).
 (function lcClub() {
   const TK = 'lc-club', RK = 'lc-ref';
@@ -58,22 +58,22 @@
     if (location.hash === '#admin' || !card || !on()) { el?.remove(); return; }
     if (!el) { el = document.createElement('button'); el.id = 'clubChip'; el.className = 'club-chip'; el.onclick = openCard; document.body.appendChild(el); }
     el.classList.toggle('ready', card.ready);
-    el.innerHTML = card.ready ? '🎁 <span><b>¡Premio listo!</b> Usalo en tu pedido</span>' : `⭐ <span>Club LC Burger <b>${card.stamps}/${card.goal}</b></span>`;
+    el.innerHTML = card.ready ? '🎁 <span><b>¡Premio listo!</b> Usalo en tu pedido</span>' : `⭐ <span>Club Locos <b>${card.stamps}/${card.goal}</b></span>`;
   }
   window.clubOpenCard = openCard;
   async function openCard() {
     await loadCard(); chip();
     if (!card) return;
     const c = card, left = Math.max(0, c.goal - c.stamps), invite = STORE + '?ref=' + c.token;
-    modal(`<div class="club-card"><div class="ck">CLUB LC BURGER</div><h3>Hola, ${e(c.name.split(' ')[0])} 👋</h3><div class="club-stamps">${stampsHtml(c)}</div>
+    modal(`<div class="club-card"><div class="ck">CLUB LOCOS POR LOS SABORES</div><h3>Hola, ${e(c.name.split(' ')[0])} 👋</h3><div class="club-stamps">${stampsHtml(c)}</div>
       <div class="club-prog">${c.ready ? `🎁 <b>¡Completaste la tarjeta!</b><br>Tu premio: ${e(c.reward)}. Marcalo en tu próximo pedido.` : `<b>${c.stamps}</b> de ${c.goal} sellos · te ${left === 1 ? 'falta' : 'faltan'} ${left} para: ${e(c.reward)}`}</div></div>
       <p class="muted">Sumás 1 sello por cada pedido cobrado${c.minOrder ? ` desde ${money(c.minOrder)}` : ''}. Pedidos hechos: ${c.visits} · premios: ${c.redeemed}</p>
       ${c.refBonus ? `<div class="club-box">🤝 <b>Invitá a un amigo:</b> cuando reciba su primer pedido, ganan <b>+${c.refBonus}</b> ${c.refBonus === 1 ? 'sello' : 'sellos'} los dos.<div class="club-row"><button class="red" onclick="clubInvite()">Invitar</button></div></div>` : ''}
       ${c.review ? `<a class="dark full btnlink" href="${e(c.review)}" target="_blank" rel="noopener">⭐ Dejanos tu reseña en Google</a>` : ''}
       <button class="red full" onclick="closeModal();location.hash='#menu'">${c.ready ? 'Pedir y usar mi premio' : 'Hacer un pedido'}</button>`);
     window.clubInvite = async () => {
-      const text = `Pedí en LC Burger con mi link 🍔 y cuando te llegue el primer pedido ganamos un sello los dos en el club:`;
-      if (navigator.share) { try { await navigator.share({ title: 'LC Burger', text, url: invite }); } catch {} }
+      const text = `Pedí en Locos por los Sabores con mi link 🍔 y cuando te llegue el primer pedido ganamos un sello los dos en el club:`;
+      if (navigator.share) { try { await navigator.share({ title: 'Locos por los Sabores', text, url: invite }); } catch {} }
       else open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + invite), '_blank', 'noopener');
     };
   }
@@ -87,7 +87,7 @@
     const box = document.createElement('div'); box.className = 'club-box'; box.id = 'clubCk';
     const c = cfg();
     if (card?.ready) box.innerHTML = `<label><input type="checkbox" id="clubUse" onchange="clubToggle(this.checked)"> <span>🎁 Usar mi premio del club<br><small class="muted">${e(card.reward)} · sin cargo en este pedido</small></span></label>`;
-    else box.innerHTML = `⭐ <b>Club LC Burger:</b> al cobrar este pedido ${card ? `sumás 1 sello (vas ${card.stamps}/${card.goal})` : `empezás tu tarjeta de sellos`}${c.minOrder ? ` si supera ${money(c.minOrder)}` : ''}. Con ${c.goal} te llevás: ${e(c.reward)}.`;
+    else box.innerHTML = `⭐ <b>Club Locos por los Sabores:</b> al cobrar este pedido ${card ? `sumás 1 sello (vas ${card.stamps}/${card.goal})` : `empezás tu tarjeta de sellos`}${c.minOrder ? ` si supera ${money(c.minOrder)}` : ''}. Con ${c.goal} te llevás: ${e(c.reward)}.`;
     const tot = $('#ckTotals'); tot?.parentNode.insertBefore(box, tot);
   };
   window.clubToggle = v => { useReward = v; };
@@ -102,7 +102,7 @@
     const panel = document.querySelector('#overlay .panel'); if (!panel) return;
     const box = document.createElement('div'); box.className = 'club-box';
     box.innerHTML = c.rewardUsed ? `🎁 <b>¡Usaste tu premio del club!</b> Va sin cargo en este pedido.`
-      : `⭐ <b>Club LC Burger:</b> cuando el local cobre tu pedido se suma tu sello${c.minOrder ? ` (pedidos desde ${money(c.minOrder)})` : ''}.${card ? ` Vas ${card.stamps}/${card.goal}.` : ''}`;
+      : `⭐ <b>Club Locos por los Sabores:</b> cuando el local cobre tu pedido se suma tu sello${c.minOrder ? ` (pedidos desde ${money(c.minOrder)})` : ''}.${card ? ` Vas ${card.stamps}/${card.goal}.` : ''}`;
     if (card) { const b = document.createElement('button'); b.className = 'dark full'; b.textContent = 'Ver mi tarjeta del club'; b.onclick = openCard; box.appendChild(b); }
     const h = panel.querySelector('p.muted'); h ? h.after(box) : panel.appendChild(box);
   };
@@ -119,7 +119,7 @@
     const gift = o.reward || o.items.some(i => i.reward);
     if (gift) return `\n\n🎁 Va tu premio del club sin cargo. ¡Gracias por elegirnos siempre!`;
     const next = Math.min(o.club.stamps + 1, c.goal);
-    return `\n\n⭐ Cuando se cobre este pedido sumás un sello en el Club LC Burger: vas a quedar en ${next}/${c.goal}.${next >= c.goal ? ` ¡Y completás la tarjeta: ${c.reward}!` : ''}\nTu tarjeta: ${link}`;
+    return `\n\n⭐ Cuando se cobre este pedido sumás un sello en el Club Locos por los Sabores: vas a quedar en ${next}/${c.goal}.${next >= c.goal ? ` ¡Y completás la tarjeta: ${c.reward}!` : ''}\nTu tarjeta: ${link}`;
   };
 
   const DAY = 864e5, waNum = p => { p = String(p || '').replace(/\D/g, '').replace(/^0/, ''); return p.startsWith('54') ? p : p.length === 10 ? '549' + p : p; };
@@ -167,9 +167,9 @@
   }
   function row(x, c, isLost) {
     const days = Math.floor((Date.now() - x.last) / DAY), link = STORE + '?club=' + x.token;
-    const msg = x.stamps >= c.goal ? `¡Hola ${x.name.split(' ')[0]}! 🎁 Completaste tu tarjeta del Club LC Burger: tenés ${c.reward}. Usalo en tu próximo pedido:\n${link}`
-      : isLost ? `¡Hola ${x.name.split(' ')[0]}! 🍔 Hace rato que no pedís en LC Burger. Vas ${x.stamps}/${c.goal} sellos en el club, te faltan ${c.goal - x.stamps} para ${c.reward}. ¿Te tentás hoy?\n${link}`
-        : `¡Hola ${x.name.split(' ')[0]}! Tu tarjeta del Club LC Burger (${x.stamps}/${c.goal} sellos):\n${link}`;
+    const msg = x.stamps >= c.goal ? `¡Hola ${x.name.split(' ')[0]}! 🎁 Completaste tu tarjeta del Club Locos por los Sabores: tenés ${c.reward}. Usalo en tu próximo pedido:\n${link}`
+      : isLost ? `¡Hola ${x.name.split(' ')[0]}! 🍔 Hace rato que no pedís en Locos por los Sabores. Vas ${x.stamps}/${c.goal} sellos en el club, te faltan ${c.goal - x.stamps} para ${c.reward}. ¿Te tentás hoy?\n${link}`
+        : `¡Hola ${x.name.split(' ')[0]}! Tu tarjeta del Club Locos por los Sabores (${x.stamps}/${c.goal} sellos):\n${link}`;
     return `<div class="fa-cl"><div><b>${e(x.name)}</b><small>${e(x.phone)} · ${x.visits} ${x.visits === 1 ? 'pedido' : 'pedidos'} · último ${days === 0 ? 'hoy' : days === 1 ? 'ayer' : `hace ${days} días`}${x.redeemed ? ` · ${x.redeemed} 🎁` : ''}</small>
       <div class="fa-dots">${Array.from({ length: c.goal }, (_, i) => `<i class="${i < Math.min(x.stamps, c.goal) ? 'on' : ''}"></i>`).join('')}${x.stamps > c.goal ? `<small>+${x.stamps - c.goal}</small>` : ''}</div></div>
       <div class="acts"><button class="dark" data-cact="stamp" data-cid="${x.id}">+1 sello</button>${x.stamps >= c.goal ? `<button class="red" data-cact="redeem" data-cid="${x.id}">Canjear 🎁</button>` : ''}<a class="dark" href="https://wa.me/${waNum(x.phone)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">WhatsApp</a></div></div>`;

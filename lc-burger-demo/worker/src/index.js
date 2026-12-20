@@ -1,4 +1,4 @@
-// LC Burger (demo de Zenix AR) · tienda + API en un solo Cloudflare Worker con D1.
+// Locos por los Sabores (demo de Zenix AR) · tienda + API en un solo Cloudflare Worker con D1.
 // Es la misma app que Brasero Burgers. Assets: la carpeta lc-burger-demo/. Binding D1: DB → base compartida "brasero",
 // donde las tablas de LC llevan el prefijo de TABLE_PREFIX (lcb_), así no se pisan con las de Brasero ni se gasta otra base.
 //
@@ -439,8 +439,8 @@ export default {
       html = html.replace('<head>', `<head><base href="/"><script>if(location.hash!=='#admin')history.replaceState(null,'',location.pathname+location.search+'#admin')</script>`)
         .replace('href="manifest.webmanifest"', 'href="/manifest-panel.webmanifest"')
         .replace('href="img/icon-180.png"', 'href="/img/icon-panel-180.png"')
-        .replace('content="LC Burger"', 'content="LC Burger Panel"')
-        .replace(/<title>[^<]*<\/title>/, '<title>LC Burger Panel</title>');
+        .replace('content="Locos por los Sabores"', 'content="Locos por los Sabores Panel"')
+        .replace(/<title>[^<]*<\/title>/, '<title>Locos por los Sabores Panel</title>');
       return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } });
     }
     return env.ASSETS.fetch(req);

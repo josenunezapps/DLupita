@@ -1,8 +1,8 @@
 {
   "id": "/panel/",
-  "name": "LC Burger Panel",
-  "short_name": "LC Panel",
-  "description": "Pedidos y administración de LC Burger.",
+  "name": "Locos por los Sabores Panel",
+  "short_name": "Locos Panel",
+  "description": "Pedidos y administración de Locos por los Sabores.",
   "lang": "es-AR",
   "start_url": "/panel/#admin",
   "scope": "/panel/",

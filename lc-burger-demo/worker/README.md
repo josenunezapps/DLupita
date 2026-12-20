@@ -1,6 +1,6 @@
-# LC Burger · Demo comercial de Zenix AR
+# Locos por los Sabores · Demo comercial de Zenix AR
 
-Es la misma app y el mismo panel que **Brasero Burgers** (pedidos, carta, promos, club de clientes, avisos, transferencia, seguimiento), con la marca y la carta de LC Burger (Locos por los Sabores).
+Es la misma app y el mismo panel que **Brasero Burgers** (pedidos, carta, promos, club de clientes, avisos, transferencia, seguimiento), con la marca y la carta de Locos por los Sabores (Locos por los Sabores).
 
 - Tienda: https://lcburger.zenix.com.ar
 - Panel: https://lcburger.zenix.com.ar/panel/ (o `/#admin`), con contraseña. La sesión queda guardada 180 días: solo se pide una vez por dispositivo.

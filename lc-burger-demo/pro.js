@@ -50,7 +50,7 @@
     </div>
     ${r.top.length ? `<div class="fa-box"><h3>Tus clientes fieles</h3>${r.top.map(c => `
       <div class="pro-row"><div><b>${e(c.name)}</b><br><span>${c.orders} pedidos · último cobro ${day(c.last)}</span></div><div class="r">${money0(c.spent)}</div>
-        <a target="_blank" rel="noopener" href="https://wa.me/${waNum(c.phone)}?text=${encodeURIComponent('Hola ' + c.name + '! Gracias por elegirnos siempre 🍔 Te mandamos un saludo de parte de LC Burger.')}">💬 Escribirle por WhatsApp</a></div>`).join('')}</div>` : ''}`;
+        <a target="_blank" rel="noopener" href="https://wa.me/${waNum(c.phone)}?text=${encodeURIComponent('Hola ' + c.name + '! Gracias por elegirnos siempre 🍔 Te mandamos un saludo de parte de Locos por los Sabores.')}">💬 Escribirle por WhatsApp</a></div>`).join('')}</div>` : ''}`;
   };
 })();
 

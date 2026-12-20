@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "LC Burger · Locos por los Sabores",
-  "short_name": "LC Burger",
-  "description": "Hacé tu pedido de LC Burger desde el celu (demo).",
+  "name": "Locos por los Sabores",
+  "short_name": "Locos Sabores",
+  "description": "Hacé tu pedido de Locos por los Sabores desde el celu (demo).",
   "lang": "es-AR",
   "start_url": "./",
   "scope": "./",
