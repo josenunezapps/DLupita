@@ -14,7 +14,7 @@
 //            POST /api/admin/pin {current,next} · POST /api/admin/reset
 import * as L from '../../lc-logic.js';
 
-const SESSION_DAYS = 30, MAX_LOGIN = 8, MAX_ORDERS = 12, WINDOW = 15 * 60000, ORDER_DAYS = 90, MAX_IMAGE = 1_500_000, MAX_BODY = 2_500_000;
+const SESSION_DAYS = 180, MAX_LOGIN = 8, MAX_ORDERS = 12, WINDOW = 15 * 60000, ORDER_DAYS = 90, MAX_IMAGE = 1_500_000, MAX_BODY = 2_500_000;
 const DEFAULT_PIN = '1234';
 
 class HttpError extends Error { constructor(status, msg, field = '') { super(msg); this.status = status; this.field = field; } }

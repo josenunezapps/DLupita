@@ -32,7 +32,7 @@ function renderHeader() {
   el('hero-name').innerHTML = esc(s.name).replace(/^(\S+)\s+(.+)$/, '$1 <span>$2</span>');
   document.title = s.name + (s.tagline ? ' · ' + s.tagline : '');
   const open = LC.isOpen(), pill = el('status-pill'); pill.classList.toggle('off', !open); pill.textContent = LC.label();
-  el('foot-info').innerHTML = '<p>' + esc(s.name) + (s.tagline ? ' · ' + esc(s.tagline) : '') + '. Esta demo no cobra ni envía pedidos a un local real.</p>' + (s.hours ? '<p>' + esc(s.hours) + '</p>' : '')
+  el('foot-info').innerHTML = '<p>' + esc(s.name) + (s.tagline ? ' · ' + esc(s.tagline) : '') + '. Esta demo no cobra ni envía pedidos a un local real.</p>' + (s.hours ? '<p>' + esc(s.hours) + '</p>' : '') + '<p><a href="./privacidad.html">Política de privacidad y cookies</a></p>'
     + (s.club.on ? '<p>Club de sellos: con cada pedido entregado sumás un sello; a los ' + s.club.goal + ' tenés ' + money(s.club.reward) + ' de descuento.</p>' : '');
 }
 function renderChips() {
@@ -111,17 +111,17 @@ function renderCart() {
     + (!applied.useReward ? '<div class="f"><span>¿Tenés un cupón?</span><div class="inline"><input name="coupon" maxlength="20" autocapitalize="characters" placeholder="Código" value="' + esc(applied.coupon || draft.coupon) + '"><button type="button" class="btn quiet" data-coupon>' + (applied.coupon ? 'Quitar' : 'Aplicar') + '</button></div>' + (couponMsg ? '<small class="err" role="alert">' + esc(couponMsg) + '</small>' : '') + '</div>' : '')
     + field('notes', 'Aclaraciones (opcional)', '<textarea name="notes" maxlength="200" placeholder="Sin cebolla, timbre, etc.">' + esc(draft.notes) + '</textarea>')
     + (notice ? '<p class="msg bad" role="alert">' + esc(notice) + '</p>' : '')
-    + '<button class="btn wide" type="submit"' + (!open || below || busy ? ' disabled' : '') + '>' + (busy ? 'Enviando…' : 'Registrar pedido de prueba') + '</button></form>';
+    + '<p class="note">Usamos tus datos solo para este pedido. <a href="./privacidad.html">Política de privacidad</a></p><button class="btn wide" type="submit"' + (!open || below || busy ? ' disabled' : '') + '>' + (busy ? 'Enviando…' : 'Registrar pedido de prueba') + '</button></form>';
 }
 function renderReceipt() {
   const o = receipt;
   el('cart-view').innerHTML = '<h2>Pedido #' + o.id + ' registrado</h2><p>Estado: <b class="s-' + o.status + '">' + esc(L.STATUS[o.status]) + '</b></p>'
-    + '<p class="note">' + (S.mode === 'remote' ? 'El local ya lo ve en su panel.' : 'Entró al panel de prueba de este navegador.') + ' Es una demo: no se cobra ni se prepara nada.</p>'
+    + '<p class="note">' + (S.mode === 'remote' ? 'El local ya lo recibió.' : 'Quedó registrado en este navegador.') + ' Es una demo: no se cobra ni se prepara nada.</p>'
     + o.items.map(r => '<p class="row"><span>' + r.n + ' × ' + esc(r.name) + (r.extras.length ? '<br><small>+ ' + esc(r.extras.join(', ')) + '</small>' : '') + '</span><span>' + money(r.unit * r.n) + '</span></p>').join('')
     + (o.discount ? '<p class="row ok"><span>Descuento' + (o.coupon ? ' (' + esc(o.coupon) + ')' : ' (premio del club)') + '</span><span>−' + money(o.discount) + '</span></p>' : '')
     + (o.delivery ? '<p class="row"><span>Envío' + (o.zone ? ' · ' + esc(o.zone) : '') + '</span><span>' + money(o.delivery) + '</span></p>' : '')
     + '<p class="row total"><span>Total · ' + esc(o.mode) + ' · ' + esc(o.pay) + '</span><span>' + money(o.total) + '</span></p>'
-    + '<a class="btn wide" href="#panel" data-close>Ver en el panel →</a><button type="button" class="btn quiet wide" data-new>Hacer otro pedido</button>';
+    + '<button type="button" class="btn wide" data-new>Hacer otro pedido</button>';
 }
 function openCart() { receipt = null; notice = ''; errors = {}; renderCart(); if (!el('dialog').open) el('dialog').showModal(); updatePreview(); lookupClub(); }
 

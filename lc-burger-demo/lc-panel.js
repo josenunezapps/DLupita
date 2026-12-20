@@ -6,7 +6,7 @@ const { STATUS, DAYS } = L;
 const TABS = [['pedidos', 'Pedidos'], ['resumen', 'Resumen'], ['clientes', 'Clientes'], ['carta', 'Carta'], ['promos', 'Promos'], ['ajustes', 'Ajustes']];
 let tab = 'pedidos', filter = 'activos', range = 'hoy', q = '', cfilter = 'todos', cq = '', cashDay = '', known = null, draftImg = '', editing = null, loginErr = false, busy = false;
 
-const inPanel = () => /^#panel/.test(location.hash);
+const inPanel = () => true;
 const hm = ts => new Date(ts).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' });
 const dm = ts => new Date(ts).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' });
 const dayOf = ts => L.argTime(ts).date;
@@ -17,13 +17,10 @@ const itemText = r => r.n + ' × ' + r.name + (r.extras?.length ? ' (+ ' + r.ext
 const first = name => String(name || '').split(' ')[0];
 async function run(fn, okMsg) { try { await fn(); if (okMsg) LC.toast(okMsg); return true; } catch (e) { LC.toast(e.message); return false; } }
 
-/* ---------- ruteo ---------- */
+/* ---------- arranque (la página del panel es solo esta) ---------- */
 function route() {
-  const panel = inPanel();
-  el('store').hidden = panel; el('admin').hidden = !panel; el('bar').hidden = panel; el('top-cart').hidden = panel; el('nav-panel').hidden = panel; el('nav-store').hidden = !panel;
-  document.body.classList.toggle('in-panel', panel);
-  if (panel) { const t = location.hash.split('/')[1]; if (TABS.some(x => x[0] === t)) tab = t; if (LC.authed()) LC.refresh(true, true).catch(() => {}); else renderAdmin(); window.scrollTo(0, 0); }
-  else { LCShop.render(); LCShop.visit(); if (location.hash === '#menu') requestAnimationFrame(() => el('menu').scrollIntoView()); }
+  const t = location.hash.slice(1); if (TABS.some(x => x[0] === t)) tab = t;
+  if (LC.authed()) LC.refresh(true, true).catch(() => {}); else renderAdmin();
 }
 
 /* ---------- armado general ---------- */
@@ -56,7 +53,7 @@ function tabPedidos(b) {
 function renderOList() {
   const t = q.trim().toLowerCase(), target = el('olist'); if (!target) return;
   const list = S.orders.filter(o => (filter === 'todos' || (filter === 'activos') === active(o)) && (!t || ('#' + o.id + ' ' + o.name + ' ' + o.phone).toLowerCase().includes(t)));
-  if (!list.length) { target.innerHTML = S.orders.length ? '<p class="empty">No hay pedidos con ese filtro.</p>' : '<div class="empty"><p>Todavía no hay pedidos.</p><div class="actions" style="justify-content:center"><button type="button" class="btn" data-act="seed">Cargar pedidos de ejemplo</button><a class="btn quiet" href="#menu">Hacer un pedido</a></div></div>'; return; }
+  if (!list.length) { target.innerHTML = S.orders.length ? '<p class="empty">No hay pedidos con ese filtro.</p>' : '<div class="empty"><p>Todavía no hay pedidos.</p><div class="actions" style="justify-content:center"><button type="button" class="btn" data-act="seed">Cargar pedidos de ejemplo</button><a class="btn quiet" href="../" target="_blank" rel="noopener">Hacer un pedido</a></div></div>'; return; }
   target.innerHTML = list.slice(0, 150).map(orderCard).join('');
 }
 const NEXT = { pendiente: ['preparando', 'Aceptar y preparar'], preparando: ['listo', 'Marcar listo'], listo: ['entregado', 'Marcar entregado'] };
@@ -239,7 +236,7 @@ async function saveSettings(form) {
 /* ---------- eventos ---------- */
 document.addEventListener('click', async e => {
   const t = e.target.closest('button,a'); if (!t || !inPanel()) return; const d = t.dataset, id = Number(d.id);
-  if (d.tab) { tab = d.tab; history.replaceState(null, '', '#panel/' + tab); renderAdmin(); }
+  if (d.tab) { tab = d.tab; history.replaceState(null, '', '#' + tab); renderAdmin(); }
   else if (d.filter) { filter = d.filter; renderTab(); } else if (d.cfilter) { cfilter = d.cfilter; renderTab(); } else if (d.range) { range = d.range; renderTab(); }
   else if (d.act === 'adv') { const o = S.orders.find(x => x.id === id); if (o && NEXT[o.status]) run(() => LC.act('setStatus', id, NEXT[o.status][0])); }
   else if (d.act === 'cancel') { if (confirm('¿Cancelar el pedido #' + d.id + '?')) run(() => LC.act('setStatus', id, 'cancelado')); }

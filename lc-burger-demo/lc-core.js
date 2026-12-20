@@ -11,8 +11,9 @@ const el = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const read = (k, f) => { try { const v = localStorage.getItem(k); return v == null ? f : (JSON.parse(v) ?? f); } catch { return f; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
-const sread = k => { try { return sessionStorage.getItem(k); } catch { return null; } };
-const swrite = (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch {} };
+/* la sesión del panel queda guardada en el dispositivo: la clave se pide una sola vez (hasta 'Salir' o que venza) */
+const sread = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const swrite = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
 const DEFAULT_COUPONS = [{ code: 'BIENVENIDA', type: 'percent', value: 10, firstOrderOnly: true }, { code: 'LOCOS10', type: 'percent', value: 10 }].map(L.cleanCoupon);
 
 const S = { mode: 'local', ready: false, products: [], settings: L.cleanSettings({}), coupons: [], orders: [], visits: [], defaultPin: false };
@@ -104,7 +105,7 @@ const remote = {
 /* =================== API pública =================== */
 const listeners = []; let last = '', toastTimer = 0, pollTimer = 0;
 const driver = () => (S.mode === 'remote' ? remote : local);
-const panelOpen = () => api.authed() && /^#panel/.test(location.hash);
+const panelOpen = () => api.authed() && document.body.dataset.app === 'panel';
 const api = {
   K, L, S, el, esc, read, write, err,
   money: L.money, int: L.int,

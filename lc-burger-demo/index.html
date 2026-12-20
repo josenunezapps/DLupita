@@ -16,6 +16,7 @@
 var c={negro:'#000000',bordo:'#230d16',petroleo:'#071c21',bosque:'#0d1c12'};
 if(t&&c[t]){document.documentElement.setAttribute('data-lc-theme',t);document.querySelector('meta[name="theme-color"]').setAttribute('content',c[t])}}catch(e){}})();
 </script>
+<script>if(/^#panel/.test(location.hash))location.replace("./panel/");</script>
 <link rel="stylesheet" href="./lc.css">
 </head>
 <body>
@@ -23,8 +24,6 @@ if(t&&c[t]){document.documentElement.setAttribute('data-lc-theme',t);document.qu
   <nav class="shell nav" aria-label="Principal">
     <a class="brand" href="#inicio"><span class="mark">LC<img src="./img/logo.webp" alt="" onerror="this.hidden=true"></span><span><span id="brand-name">LC Burger</span><small id="brand-tag">Locos por los Sabores</small></span></a>
     <div class="tools">
-      <a href="#panel" class="btn quiet" id="nav-panel">Panel</a>
-      <a href="#menu" class="btn quiet" id="nav-store" hidden>← Ver la carta</a>
       <button class="btn" id="top-cart" type="button">Carrito</button>
     </div>
   </nav>
@@ -58,8 +57,6 @@ if(t&&c[t]){document.documentElement.setAttribute('data-lc-theme',t);document.qu
   <footer class="shell foot" id="foot-info">LC Burger · Locos por los Sabores. Esta demo no cobra ni envía pedidos al local.</footer>
 </main>
 
-<main id="admin" class="shell admin" hidden aria-label="Panel del local"></main>
-
 <div class="bar" id="bar">
   <div><b>Tu pedido</b><br><small id="summary">Carrito vacío</small></div>
   <button id="bar-cart" type="button" class="btn">Ver carrito →</button>
@@ -75,19 +72,12 @@ if(t&&c[t]){document.documentElement.setAttribute('data-lc-theme',t);document.qu
   <div id="oview"></div>
 </dialog>
 
-<dialog id="pdialog" aria-label="Producto">
-  <form id="pform" novalidate>
-    <button type="button" class="close" aria-label="Cerrar" id="pclose">×</button>
-    <div id="pform-body"></div>
-  </form>
-</dialog>
-
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-<section class="ticket" id="ticket" aria-hidden="true"></section>
 
 <script type="module" src="./lc-core.js"></script>
 <script type="module" src="./lc-shop.js"></script>
-<script type="module" src="./lc-panel.js"></script>
+<script type="module" src="./lc-aviso.js"></script>
+<script type="module">import LC from './lc-core.js'; LC.init().then(function(){ window.LCShop.visit(); });</script>
 <script>
 /* selector de colores */
 (function(){

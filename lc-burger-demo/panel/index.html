@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17110d">
+<meta name="robots" content="noindex,nofollow">
+<title>LC Burger · Panel del local</title>
+<link rel="icon" type="image/webp" href="../img/logo.webp">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="../img/icon-panel-192.png">
+<script>
+(function(){try{var t=localStorage.getItem('lc.demo.theme.v1');
+var c={negro:'#000000',bordo:'#230d16',petroleo:'#071c21',bosque:'#0d1c12'};
+if(t&&c[t]){document.documentElement.setAttribute('data-lc-theme',t);document.querySelector('meta[name="theme-color"]').setAttribute('content',c[t])}}catch(e){}})();
+</script>
+<link rel="stylesheet" href="../lc.css">
+</head>
+<body class="in-panel" data-app="panel">
+<header class="top">
+  <nav class="shell nav" aria-label="Principal">
+    <span class="brand"><span class="mark">LC<img src="../img/logo.webp" alt="" onerror="this.hidden=true"></span><span><span>LC Burger</span><small>Panel del local</small></span></span>
+  </nav>
+</header>
+<main id="admin" class="shell admin" aria-label="Panel del local"></main>
+<footer class="shell foot"><p><a href="../privacidad.html">Política de privacidad y cookies</a> · Demo de Zenix AR</p></footer>
+
+<dialog id="pdialog" aria-label="Producto">
+  <form id="pform" novalidate>
+    <button type="button" class="close" aria-label="Cerrar" id="pclose">×</button>
+    <div id="pform-body"></div>
+  </form>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<section class="ticket" id="ticket" aria-hidden="true"></section>
+
+<script type="module" src="../lc-core.js"></script>
+<script type="module" src="../lc-panel.js"></script>
+<script>
+if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',function(){navigator.serviceWorker.register('../sw.js').catch(function(){})});
+</script>
+</body>
+</html>

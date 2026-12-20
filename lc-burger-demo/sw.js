@@ -1,5 +1,5 @@
 /* LC Burger · service worker: red primero, caché solo como respaldo; nunca toca /api */
-const C = 'lc-v2';
+const C = 'lc-v3';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
