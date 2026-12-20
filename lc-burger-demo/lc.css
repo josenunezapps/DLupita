@@ -172,3 +172,19 @@ body>*:not(#ticket){display:none!important}
 #ticket hr{border:0;border-top:1px dashed #000;margin:6px 0}
 #ticket .l{display:flex;justify-content:space-between;gap:8px}
 }
+
+.chips.scroll{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.chips.scroll::-webkit-scrollbar{display:none}
+.chips.scroll .chip{flex:none;white-space:nowrap}
+.head-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%}
+.toggle{display:inline-flex;align-items:center;gap:9px;font-size:14px;font-weight:800;cursor:pointer;min-height:42px}
+.toggle input{position:absolute;opacity:0;width:1px;height:1px}
+.toggle i{position:relative;width:46px;height:26px;border-radius:99px;background:var(--layer);border:1px solid var(--line);transition:background .15s;flex:none}
+.toggle i::after{content:'';position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:var(--muted);transition:transform .15s,background .15s}
+.toggle input:checked+i{background:var(--accent);border-color:var(--accent)}
+.toggle input:checked+i::after{transform:translateX(20px);background:var(--button)}
+.toggle input:focus-visible+i{outline:2px solid var(--accent);outline-offset:3px}
+.admin-head{flex-direction:column;align-items:stretch;gap:8px}
+.empty .actions{margin-top:12px}
+.tabs{scrollbar-width:none}
+@media(prefers-reduced-motion:reduce){.toggle i,.toggle i::after{transition:none}}

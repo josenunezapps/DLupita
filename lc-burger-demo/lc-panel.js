@@ -34,7 +34,7 @@
     if(!known)known=new Set(orders.map(o=>o.id));
     const pend=orders.filter(o=>o.status==='pendiente').length;
     a.innerHTML='<div class="admin-head"><div><p class="tag">'+esc(settings.name)+' · Demo</p><h2>Panel del local</h2><p class="note">Datos de prueba guardados solo en este navegador.</p></div>'
-      +'<div class="actions" style="margin:0"><label class="switch"><input type="checkbox" id="open-switch"'+(settings.open?' checked':'')+'> <span id="open-label">'+(settings.open?'Recibiendo pedidos':'Local cerrado')+'</span></label>'
+      +'<div class="head-tools"><label class="toggle"><input type="checkbox" id="open-switch" role="switch"'+(settings.open?' checked':'')+'><i aria-hidden="true"></i><span id="open-label">'+(settings.open?'Recibiendo pedidos':'Local cerrado')+'</span></label>'
       +(settings.pin?'<button type="button" class="btn quiet small" data-act="logout">Salir</button>':'')+'</div></div>'
       +'<div class="tabs" role="tablist">'+TABS.map(([id,l])=>'<button type="button" role="tab" class="tab" id="tab-'+id+'" data-tab="'+id+'" aria-selected="'+(tab===id)+'">'+l+(id==='pedidos'&&pend?'<span class="count">'+pend+'</span>':'')+'</button>').join('')+'</div>'
       +'<div id="tabbody" role="tabpanel"></div>';
@@ -45,8 +45,8 @@
   /* ---------- pedidos ---------- */
   function tabPedidos(b){
     const cnt=s=>orders.filter(o=>o.status===s).length;
-    const chips=[['activos','Activos',orders.filter(active).length],['todos','Todos',orders.length],...Object.keys(STATUS).map(s=>[s,STATUS[s],cnt(s)])];
-    b.innerHTML='<div class="chips" role="group" aria-label="Filtrar pedidos">'+chips.map(([id,l,n])=>'<button type="button" class="chip" data-filter="'+id+'" aria-pressed="'+(filter===id)+'">'+l+' · '+n+'</button>').join('')+'</div>'
+    const short={preparando:'Preparando'};const chips=[['activos','Activos',orders.filter(active).length],['todos','Todos',orders.length],...Object.keys(STATUS).map(s=>[s,short[s]||STATUS[s],cnt(s)])];
+    b.innerHTML='<div class="chips scroll" role="group" aria-label="Filtrar pedidos">'+chips.map(([id,l,n])=>'<button type="button" class="chip" data-filter="'+id+'" aria-pressed="'+(filter===id)+'">'+l+' · '+n+'</button>').join('')+'</div>'
       +'<label class="f"><span class="sr">Buscar pedido</span><input id="oq" type="search" placeholder="Buscar por nombre, teléfono o número" value="'+esc(q)+'" maxlength="40"></label><div id="olist"></div>';
     renderOList();
   }
@@ -54,7 +54,7 @@
     const t=q.trim().toLowerCase();
     const list=orders.filter(o=>(filter==='todos'||(filter==='activos'?active(o):o.status===filter))&&(!t||('#'+o.id+' '+o.name+' '+o.phone).toLowerCase().includes(t)));
     const target=el('olist');if(!target)return;
-    if(!list.length){target.innerHTML='<p class="empty">'+(orders.length?'No hay pedidos con ese filtro.':'Todavía no hay pedidos. Hacé uno desde la carta o cargá pedidos de ejemplo desde Ajustes.')+'</p>';return}
+    if(!list.length){target.innerHTML=orders.length?'<p class="empty">No hay pedidos con ese filtro.</p>':'<div class="empty"><p>Todavía no hay pedidos en este navegador.</p><div class="actions" style="justify-content:center"><button type="button" class="btn" data-act="seed">Cargar pedidos de ejemplo</button><a class="btn quiet" href="#menu">Hacer un pedido</a></div></div>';return}
     target.innerHTML=list.map(orderCard).join('');
   }
   const NEXT={pendiente:['preparando','Aceptar y preparar'],preparando:['listo','Marcar listo'],listo:['entregado','Marcar entregado']};
@@ -106,7 +106,7 @@
     const maxD=Math.max(1,...days.map(x=>x.total));
     const split=(key,opts)=>opts.map(v=>{const n=sel.filter(o=>o[key]===v).length;return'<div class="hbar"><span><span>'+v+'</span><b>'+n+'</b></span><i style="width:'+(sel.length?Math.round(n/sel.length*100):0)+'%"></i></div>'}).join('');
     const ranges=[['hoy','Hoy'],['7d','7 días'],['30d','30 días'],['todo','Todo']];
-    b.innerHTML='<div class="chips" role="group" aria-label="Período">'+ranges.map(([id,l])=>'<button type="button" class="chip" data-range="'+id+'" aria-pressed="'+(range===id)+'">'+l+'</button>').join('')+'</div>'
+    b.innerHTML='<div class="chips scroll" role="group" aria-label="Período">'+ranges.map(([id,l])=>'<button type="button" class="chip" data-range="'+id+'" aria-pressed="'+(range===id)+'">'+l+'</button>').join('')+'</div>'
       +'<div class="kpis"><div class="kpi"><small>Ventas</small><strong>'+money(sales)+'</strong></div><div class="kpi"><small>Pedidos</small><strong>'+sel.length+'</strong></div><div class="kpi"><small>Ticket promedio</small><strong>'+money(avg)+'</strong></div><div class="kpi"><small>Pendientes ahora</small><strong>'+orders.filter(o=>o.status==='pendiente').length+'</strong></div></div>'
       +'<div class="acard"><h3>Ventas de los últimos 7 días</h3><div class="bars" role="img" aria-label="Ventas por día">'+days.map(x=>'<div title="'+money(x.total)+'"><i style="height:'+Math.round(x.total/maxD*100)+'%"></i><span>'+x.d.toLocaleDateString('es-AR',{weekday:'short'}).replace('.','')+'</span></div>').join('')+'</div></div>'
       +'<div class="two"><div class="acard"><h3>Más vendidos</h3>'+(topList.length?topList.map(([n,v])=>'<div class="hbar"><span><span>'+esc(n)+'</span><b>'+v.n+' u. · '+money(v.money)+'</b></span><i style="width:'+Math.round(v.n/maxN*100)+'%"></i></div>').join(''):'<p class="note">Sin ventas en este período.</p>')+'</div>'
