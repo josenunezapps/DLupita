@@ -36,20 +36,38 @@ const itemLabel=n=>n, feeText=()=> 'Envío: costo no configurado en esta demo.';
 function totalsHtml(mode){return '<div class="total"><span>'+(mode==='Retiro'?'Total':'Subtotal sin envío')+'</span><span>'+money(total())+'</span></div>'}
 function saveCart(){saveLocal(CART_KEY,cart.map(({image,...x})=>x))}
 function syncCart(){cart=cart.flatMap(x=>{const p=items().find(q=>q.id===x.id);return p&&!p.soldOut&&x.qty>0?[{...x,name:p.name,price:p.variants[0].price,image:p.image}]:[]});saveCart()}
+let menuScroll=0;
 function render(){
+ const currentTabs=$('#menu-tabs'); if(currentTabs)menuScroll=currentTabs.scrollLeft;
  if(location.hash==='#admin'){admin();return}
- const y=window.scrollY; syncCart();
+ syncCart();
  const best=['empanadas-cordero','tallarines-beagle'].map(id=>items().find(p=>p.id===id)).filter(Boolean);
  $('#app').innerHTML=`<header class="mast"><button class="hamb" aria-label="Abrir menú" aria-expanded="false" aria-controls="navsheet" onclick="toggleNav()">☰</button><a href="#inicio" class="logolink"><span class="mbrand">La Marmita<small>BODEGÓN Y RESTO</small></span></a><button class="carticon" onclick="openCart()" aria-label="Carrito">🛒 <b>${count()}</b></button><div id="navsheet"><a href="#menu">Carta</a><a href="#destacados">Destacados</a><a href="#admin">Panel de muestra</a></div></header>
 <div class="demo-strip">Vista previa · Sin pedidos ni pagos reales</div>
 <section class="hero" id="inicio"><div class="hero-photo"><img src="${HERO}" alt="Mesa de bodegón con platos ilustrativos"></div><div class="copy"><div class="hero-kicker">BODEGÓN · USHUAIA</div><h1>La<br><em>Marmita</em></h1><p>De las empanadas de cordero a los tallarines del Beagle.</p><a href="#menu" class="hero-cta">Ver la carta <span>›</span></a><div class="hero-meta"><div><span>◷</span><div><b>Horario del local</b><small>Lun. a sáb. · 12 a 16 y 19:30 a 23:30</small></div></div></div></div></section>
 <div class="checker"></div><section class="wrap home-promos" id="destacados"><div class="section-title"><span></span><h2>Dos de la casa</h2><span></span></div><div class="feature-promos">${best.map(p=>`<button class="feature" onclick="product('${p.id}')" aria-label="Agregar ${e(p.name)}" ${p.soldOut?'disabled':''}><img src="${pic(p.image)}" alt=""><div class="feature-copy"><small>DE LA CARTA</small><strong>${e(p.name)}</strong><b>${money(p.variants[0].price)}</b></div><span class="feature-add">+</span></button>`).join('')}</div></section>
-<section class="wrap" id="menu"><div class="section-title"><span></span><h2>La carta</h2><span></span></div><p class="demo-line">Precios de la carta de La Marmita. Fotos ilustrativas generadas con IA.</p><div class="tabs" aria-label="Categorías">${cats.map(c=>`<button class="${tab===c?'active':''}" aria-pressed="${tab===c}" data-store-tab="${e(c)}">${e(c)}</button>`).join('')}</div>${tab==='Pastas'?'<p class="demo-line">Salsas: boloñesa, mix de hongos o mixta.</p>':''}<div class="products">${items().filter(p=>p.category===tab).map(card).join('')}</div></section>
+<section class="wrap" id="menu"><div class="section-title"><span></span><h2>La carta</h2><span></span></div><p class="demo-line">Precios de la carta de La Marmita. Fotos ilustrativas generadas con IA.</p><div id="menu-tabs" class="tabs" aria-label="Categorías">${cats.map(c=>`<button class="${tab===c?'active':''}" aria-pressed="${tab===c}" data-store-tab="${e(c)}">${e(c)}</button>`).join('')}</div><p id="menu-salsas" class="demo-line" ${tab==="Pastas"?"":"hidden"}>Salsas: boloñesa, mix de hongos o mixta.</p><div id="menu-products" class="products">${items().filter(p=>p.category===tab).map(card).join('')}</div></section>
 <footer class="foot"><strong>La Marmita</strong><p>Ushuaia · Tierra del Fuego</p><a href="#admin">Abrir panel de muestra</a></footer><div class="bottom"><a href="#inicio"><span>⌂</span>Inicio</a><a href="#menu"><span>☷</span>Carta</a><a href="#admin"><span>◇</span>Panel</a><button onclick="openCart()"><span>🛒${count()?'<b>'+count()+'</b>':''}</span>Carrito</button></div>`;
+ $('#menu-tabs').scrollLeft=menuScroll;
 }
 
 let toastTimer;function toast(m){const t=$('#toast');if(!t)return;t.textContent=m;t.classList.add('shown');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('shown'),1800)}
-const items=()=>data.products.filter(p=>p.active);const total=()=>cart.reduce((a,x)=>a+x.price*x.qty,0);const count=()=>cart.reduce((a,x)=>a+x.qty,0);function card(p){return `<article class="card"><img loading="lazy" src="${pic(p.image)}" alt="Foto ilustrativa: ${e(p.name)}"><div class="body"><span class="badge">${p.soldOut?'Se agotó por hoy':p.category==='Hamburguesas'?'Incluye papas':p.demo?'Precio de demo':p.category==='Promos'?'Promoción':''}</span><h3>${e(p.name)}</h3><p class="desc">${e(p.description)}</p><div class="buy"><span class="price">${p.variants.length>1?'Desde ':''}${money(p.variants[0].price)}</span>${p.soldOut?'<button class="red" disabled>Agotado</button>':`<button class="red" onclick="product('${p.id}')">${p.variants.length>1?'Elegir tamaño':'Agregar +'} </button>`}</div></div></article>`}function selectTab(t){tab=t;render();requestAnimationFrame(()=>document.getElementById('menu').scrollIntoView({behavior:'smooth'}))}
+const items=()=>data.products.filter(p=>p.active);const total=()=>cart.reduce((a,x)=>a+x.price*x.qty,0);const count=()=>cart.reduce((a,x)=>a+x.qty,0);function card(p){return `<article class="card"><img loading="lazy" src="${pic(p.image)}" alt="Foto ilustrativa: ${e(p.name)}"><div class="body"><span class="badge">${p.soldOut?'Se agotó por hoy':p.category==='Hamburguesas'?'Incluye papas':p.demo?'Precio de demo':p.category==='Promos'?'Promoción':''}</span><h3>${e(p.name)}</h3><p class="desc">${e(p.description)}</p><div class="buy"><span class="price">${p.variants.length>1?'Desde ':''}${money(p.variants[0].price)}</span>${p.soldOut?'<button class="red" disabled>Agotado</button>':`<button class="red" onclick="product('${p.id}')">${p.variants.length>1?'Elegir tamaño':'Agregar +'} </button>`}</div></div></article>`}function selectTab(t){
+ if(!cats.includes(t))return;
+ const rail=$('#menu-tabs'), grid=$('#menu-products');
+ if(!rail||!grid)return;
+ tab=t;
+ const start=rail.scrollLeft;
+ for(const button of rail.querySelectorAll('[data-store-tab]')){
+   const selected=button.dataset.storeTab===t;
+   button.classList.toggle('active',selected);
+   button.setAttribute('aria-pressed',String(selected));
+ }
+ $('#menu-salsas').hidden=t!=='Pastas';
+ grid.innerHTML=items().filter(p=>p.category===t).map(card).join('');
+ rail.scrollLeft=start;
+ menuScroll=start;
+}
 function toggleNav(){const open=document.getElementById('navsheet').classList.toggle('shown');document.querySelector('.hamb')?.setAttribute('aria-expanded',open)}
 function ddToggle(id){const d=$('#dd-'+id),l=d.querySelector('.ddl'),open=l.hidden;ddClose();if(open){l.hidden=false;d.querySelector('.ddb').setAttribute('aria-expanded','true')}}
 function ddClose(){document.querySelectorAll('.dd .ddl').forEach(l=>{l.hidden=true});document.querySelectorAll('.ddb').forEach(b=>b.setAttribute('aria-expanded','false'))}
