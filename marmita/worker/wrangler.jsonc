@@ -1,0 +1,26 @@
+{
+  // La Marmita (DEMO de Zenix AR): la tienda (carpeta marmita/) + la API (/api/*) en un solo Worker.
+  // Reemplaza al demo de "Bodegón del 10": reutiliza su Worker y su base D1 (por eso el nombre interno sigue siendo "bodegon10").
+  // La base se reinicia una sola vez (reset.sql) y queda con la carta de La Marmita.
+  "name": "bodegon10",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "..",
+    "binding": "ASSETS",
+    "not_found_handling": "none"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "bodegon10", "database_id": "b5a1fc9d-f6ac-42c3-b2d4-e756abc26a4f" }
+  ],
+  "routes": [
+    { "pattern": "marmita.zenix.com.ar", "custom_domain": true },
+    { "pattern": "bodegon10.zenix.com.ar", "custom_domain": true },
+    { "pattern": "zenix.com.ar/bodegon10*", "zone_name": "zenix.com.ar" },
+    { "pattern": "www.zenix.com.ar/bodegon10*", "zone_name": "zenix.com.ar" }
+  ],
+  "workers_dev": true,
+  // TEMPORAL: panel de la demo sin contraseña. Para volver a pedirla: cargar una con tools/set-password.mjs y borrar esta línea.
+  "vars": { "OPEN_PANEL": "1" },
+  "observability": { "enabled": true }
+}
