@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Flama Burguer",
-  "short_name": "Flama",
-  "description": "Pedí tus hamburguesas de Flama Burguer, Ushuaia.",
+  "name": "Brasero Burgers",
+  "short_name": "Brasero",
+  "description": "Pedí tus hamburguesas de Brasero Burgers.",
   "lang": "es-AR",
   "start_url": "./",
   "scope": "./",

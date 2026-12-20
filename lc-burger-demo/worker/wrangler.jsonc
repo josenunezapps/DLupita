@@ -1,6 +1,7 @@
 {
-  // LC Burger (DEMO de Zenix AR): la tienda (esta carpeta) + la API (/api/*) en un solo Worker.
-  // Comparte la base D1 "brasero" (límite de 10 bases de la cuenta); todas sus tablas empiezan con lc_.
+  // LC Burger (DEMO de Zenix AR): la tienda (carpeta lc-burger-demo/) + la API (/api/*) en un solo Worker.
+  // Es la misma app que Brasero Burgers. Comparte la base D1 "brasero" (la cuenta tiene el tope de 10 bases):
+  // todas las tablas de LC llevan el prefijo lcb_ (TABLE_PREFIX), así no se mezclan con las de Brasero.
   "name": "lcburger-demo",
   "main": "src/index.js",
   "compatibility_date": "2026-11-01",
@@ -16,5 +17,6 @@
     { "pattern": "lcburger.zenix.com.ar", "custom_domain": true }
   ],
   "workers_dev": true,
+  "vars": { "TABLE_PREFIX": "lcb_" },
   "observability": { "enabled": true }
 }

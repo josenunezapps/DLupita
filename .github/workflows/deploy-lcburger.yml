@@ -31,6 +31,9 @@ jobs:
           fi
       - name: Probar la lógica
         run: |
-          node test/logic.test.mjs
+          node test/club.test.mjs
+          node test/extras.test.mjs
+          node test/pro.test.mjs
+          node test/prefix.test.mjs
       - name: Publicar Worker
         run: npx --yes wrangler@4.168.0 deploy
