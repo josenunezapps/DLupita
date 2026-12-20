@@ -35,7 +35,7 @@ const call = async (method, path, body, token) => {
 const cat = await call('GET', 'catalog');
 assert.equal(cat.status, 200);
 assert.equal(cat.body.products[0].category, 'Promos');
-assert.equal(cat.body.products.length, 4);
+assert.equal(cat.body.products.length, 15);
 assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM products').get().n, 0);
 
 // contraseña, sesión y pedido
