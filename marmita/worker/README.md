@@ -16,3 +16,8 @@ Reemplaza al demo de Bodegón del 10 (el local no volvió a responder): reutiliz
 - El WhatsApp cargado es el de Zenix AR y "que el pedido llegue por WhatsApp" viene apagado: los pedidos quedan solo en el panel y se borran a los 90 días.
 - Fotos ilustrativas generadas con IA; precios de la carta de La Marmita.
 - La versión estática anterior sigue en `la-marmita-demo/` (GitHub Pages).
+
+
+## Base de datos
+
+El token de GitHub Actions no puede importar archivos SQL a D1 (`d1 execute --file` falla con error 10000), así que `reset.sql`, `schema.sql` y `seed.sql` se aplicaron una vez a mano sobre la base `bodegon10`. El workflow solo prueba y publica el Worker. Si cambia el esquema, aplicá el cambio con `d1 execute --command` o desde el panel de Cloudflare.

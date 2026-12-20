@@ -34,17 +34,5 @@ jobs:
           node test/club.test.mjs
           node test/extras.test.mjs
           node test/pro.test.mjs
-      - name: Preparar la base D1
-        run: |
-          set -euo pipefail
-          # Primera vez: la base era la de Bodegón del 10. Se vacía una sola vez; después solo se completan tablas y carta faltantes.
-          if npx --yes wrangler@4.168.0 d1 execute bodegon10 --remote --json --command "SELECT v FROM kv WHERE k = 'marmita_seed'" 2>/dev/null | grep -q '"v"'; then
-            echo "La base ya es de La Marmita."
-          else
-            echo "Reiniciando la base para La Marmita (una sola vez)."
-            npx --yes wrangler@4.168.0 d1 execute bodegon10 --remote --file=reset.sql
-          fi
-          npx --yes wrangler@4.168.0 d1 execute bodegon10 --remote --file=schema.sql
-          npx --yes wrangler@4.168.0 d1 execute bodegon10 --remote --file=seed.sql
       - name: Publicar Worker
         run: npx --yes wrangler@4.168.0 deploy
