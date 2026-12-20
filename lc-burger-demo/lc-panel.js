@@ -44,15 +44,14 @@
 
   /* ---------- pedidos ---------- */
   function tabPedidos(b){
-    const cnt=s=>orders.filter(o=>o.status===s).length;
-    const short={preparando:'Preparando'};const chips=[['activos','Activos',orders.filter(active).length],['todos','Todos',orders.length],...Object.keys(STATUS).map(s=>[s,short[s]||STATUS[s],cnt(s)])];
+    const chips=[['activos','Activos',orders.filter(active).length],['historial','Historial',orders.filter(o=>!active(o)).length],['todos','Todos',orders.length]];
     b.innerHTML='<div class="chips scroll" role="group" aria-label="Filtrar pedidos">'+chips.map(([id,l,n])=>'<button type="button" class="chip" data-filter="'+id+'" aria-pressed="'+(filter===id)+'">'+l+' · '+n+'</button>').join('')+'</div>'
       +'<label class="f"><span class="sr">Buscar pedido</span><input id="oq" type="search" placeholder="Buscar por nombre, teléfono o número" value="'+esc(q)+'" maxlength="40"></label><div id="olist"></div>';
     renderOList();
   }
   function renderOList(){
     const t=q.trim().toLowerCase();
-    const list=orders.filter(o=>(filter==='todos'||(filter==='activos'?active(o):o.status===filter))&&(!t||('#'+o.id+' '+o.name+' '+o.phone).toLowerCase().includes(t)));
+    const list=orders.filter(o=>(filter==='todos'||(filter==='activos')===active(o))&&(!t||('#'+o.id+' '+o.name+' '+o.phone).toLowerCase().includes(t)));
     const target=el('olist');if(!target)return;
     if(!list.length){target.innerHTML=orders.length?'<p class="empty">No hay pedidos con ese filtro.</p>':'<div class="empty"><p>Todavía no hay pedidos en este navegador.</p><div class="actions" style="justify-content:center"><button type="button" class="btn" data-act="seed">Cargar pedidos de ejemplo</button><a class="btn quiet" href="#menu">Hacer un pedido</a></div></div>';return}
     target.innerHTML=list.map(orderCard).join('');
