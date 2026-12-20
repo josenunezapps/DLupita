@@ -1,0 +1,17 @@
+-- LC Burger (demo). Tablas con prefijo lc_ dentro de la base "brasero" (la cuenta de Cloudflare está en el límite de bases D1).
+CREATE TABLE IF NOT EXISTS lc_products (id TEXT PRIMARY KEY, data TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS lc_settings (id INTEGER PRIMARY KEY CHECK (id = 1), data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS lc_coupons (code TEXT PRIMARY KEY, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS lc_auth (id INTEGER PRIMARY KEY CHECK (id = 1), salt TEXT NOT NULL, hash TEXT NOT NULL, changed INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS lc_sessions (token TEXT PRIMARY KEY, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS lc_attempts (ip TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS lc_attempts_ip ON lc_attempts (ip, kind, at);
+CREATE TABLE IF NOT EXISTS lc_images (key TEXT PRIMARY KEY, type TEXT NOT NULL, data BLOB NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS lc_visits (day TEXT NOT NULL, page TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, page));
+CREATE TABLE IF NOT EXISTS lc_orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, updated INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pendiente',
+  name TEXT NOT NULL, phone TEXT NOT NULL, pkey TEXT NOT NULL, mode TEXT NOT NULL, address TEXT NOT NULL DEFAULT '', zone TEXT NOT NULL DEFAULT '',
+  pay TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', items TEXT NOT NULL, subtotal INTEGER NOT NULL, delivery INTEGER NOT NULL DEFAULT 0,
+  discount INTEGER NOT NULL DEFAULT 0, coupon TEXT NOT NULL DEFAULT '', reward INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS lc_orders_pkey ON lc_orders (pkey);
+CREATE INDEX IF NOT EXISTS lc_orders_created ON lc_orders (created);

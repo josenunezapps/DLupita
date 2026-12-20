@@ -8,6 +8,8 @@
 <meta name="description" content="Demo no oficial de pedidos online para LC Burger. No cobra ni envía pedidos.">
 <title>LC Burger · Locos por los Sabores</title>
 <link rel="icon" type="image/webp" href="./img/logo.webp">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./img/icon-192.png">
 <script>
 /* aplica el color elegido antes de pintar, para evitar el parpadeo */
 (function(){try{var t=localStorage.getItem('lc.demo.theme.v1');
@@ -68,6 +70,11 @@ if(t&&c[t]){document.documentElement.setAttribute('data-lc-theme',t);document.qu
   <div id="cart-view" class="cartbox"></div>
 </dialog>
 
+<dialog id="odialog" aria-label="Elegí tu producto">
+  <button type="button" class="close" aria-label="Cerrar" id="oclose">×</button>
+  <div id="oview"></div>
+</dialog>
+
 <dialog id="pdialog" aria-label="Producto">
   <form id="pform" novalidate>
     <button type="button" class="close" aria-label="Cerrar" id="pclose">×</button>
@@ -78,13 +85,13 @@ if(t&&c[t]){document.documentElement.setAttribute('data-lc-theme',t);document.qu
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <section class="ticket" id="ticket" aria-hidden="true"></section>
 
-<script src="./lc-core.js"></script>
-<script src="./lc-shop.js"></script>
-<script src="./lc-panel.js"></script>
+<script type="module" src="./lc-core.js"></script>
+<script type="module" src="./lc-shop.js"></script>
+<script type="module" src="./lc-panel.js"></script>
 <script>
 /* selector de colores */
 (function(){
-  var key=LC.K.theme,colors={clasico:'#17110d',negro:'#000000',bordo:'#230d16',petroleo:'#071c21',bosque:'#0d1c12'};
+  var key='lc.demo.theme.v1',colors={clasico:'#17110d',negro:'#000000',bordo:'#230d16',petroleo:'#071c21',bosque:'#0d1c12'};
   var meta=document.querySelector('meta[name="theme-color"]'),radios=[].slice.call(document.querySelectorAll('#lc-themes input'));
   function apply(n){
     if(!Object.prototype.hasOwnProperty.call(colors,n))n='clasico';
@@ -95,6 +102,9 @@ if(t&&c[t]){document.documentElement.setAttribute('data-lc-theme',t);document.qu
   apply(saved);
   radios.forEach(function(r){r.addEventListener('change',function(){if(!r.checked)return;apply(r.value);try{localStorage.setItem(key,r.value)}catch(e){}})});
 })();
+</script>
+<script>
+if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',function(){navigator.serviceWorker.register('./sw.js').catch(function(){})});
 </script>
 </body>
 </html>

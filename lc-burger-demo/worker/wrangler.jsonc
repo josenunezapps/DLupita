@@ -1,0 +1,20 @@
+{
+  // LC Burger (DEMO de Zenix AR): la tienda (esta carpeta) + la API (/api/*) en un solo Worker.
+  // Comparte la base D1 "brasero" (límite de 10 bases de la cuenta); todas sus tablas empiezan con lc_.
+  "name": "lcburger-demo",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "..",
+    "binding": "ASSETS",
+    "not_found_handling": "none"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "brasero", "database_id": "52c49374-2a1e-413c-b106-316c3108ea79" }
+  ],
+  "routes": [
+    { "pattern": "lcburger.zenix.com.ar", "custom_domain": true }
+  ],
+  "workers_dev": true,
+  "observability": { "enabled": true }
+}
