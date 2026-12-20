@@ -41,7 +41,8 @@ function renderChips() {
   el('chips').innerHTML = cats.map(c => '<button type="button" class="chip" data-cat="' + esc(c) + '" aria-pressed="' + (c === cat) + '">' + esc(c) + '</button>').join('');
 }
 function renderGrid() {
-  const list = S.products.filter(p => cat === 'Todo' || p.category === cat);
+  const promo = p => (p.active && p.oldPrice ? 1 : 0); /* las promos van siempre primero */
+  const list = S.products.filter(p => cat === 'Todo' || p.category === cat).sort((a, b) => promo(b) - promo(a));
   el('grid').innerHTML = list.length ? list.map(p => {
     const img = p.img ? '<img src="' + esc(p.img) + '" alt="' + esc(p.name) + ' (foto ilustrativa)" loading="lazy" onerror="this.hidden=true">' : '';
     const action = p.active ? '<button type="button" class="btn" data-add="' + esc(p.id) + '" aria-label="' + (p.extras.length ? 'Elegir opciones de ' : 'Agregar ') + esc(p.name) + '">' + (p.extras.length ? 'Elegir +' : 'Agregar +') + '</button>' : '<span class="note" style="margin:0">No disponible</span>';
