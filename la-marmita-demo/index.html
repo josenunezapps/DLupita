@@ -25,6 +25,8 @@ html[data-marmita-theme="verde"]{--mbase:#111b15;--mhead:#17241b;--mcard:#1c2c20
 html[data-marmita-theme="bordo"]{--mbase:#1d1218;--mhead:#2a1820;--mcard:#352129;--mraised:#452c35;--mstrip:#513440;--mborder:#775863;--maccent:#f1b9c5;--mink:#fdf0ed;--mmuted:#e9cec9;--mdark:#29151d;--black:#1d1218;--cream:#fdf0ed;--gold:#f1b9c5;--red:#f1b9c5} .marmita-palette .swatch[data-theme-choice="bordo"]{--swatch:#8c3d51}
 html[data-marmita-theme="petroleo"]{--mbase:#111c23;--mhead:#142933;--mcard:#1b343e;--mraised:#254550;--mstrip:#315665;--mborder:#537480;--maccent:#a9dfdf;--mink:#eff8f6;--mmuted:#c0dedd;--mdark:#102830;--black:#111c23;--cream:#eff8f6;--gold:#a9dfdf;--red:#a9dfdf} .marmita-palette .swatch[data-theme-choice="petroleo"]{--swatch:#337789}
 html[data-marmita-theme="carbon"]{--mbase:#181615;--mhead:#231f1e;--mcard:#302825;--mraised:#40332d;--mstrip:#4e3b32;--mborder:#7c6354;--maccent:#efb48e;--mink:#fff1e5;--mmuted:#e4d1c6;--mdark:#2e1e18;--black:#181615;--cream:#fff1e5;--gold:#efb48e;--red:#efb48e} .marmita-palette .swatch[data-theme-choice="carbon"]{--swatch:#a46142}
+html[data-marmita-theme="negro"]{--mbase:#000;--mhead:#090909;--mcard:#141414;--mraised:#202020;--mstrip:#1c1c1c;--mborder:#5a5a5a;--maccent:#eee;--mink:#fafafa;--mmuted:#d3d3d3;--mdark:#0a0a0a;--black:#000;--cream:#fafafa;--gold:#eee;--red:#eee}
+.marmita-palette .swatch[data-theme-choice="negro"]{--swatch:#000}
 html[data-marmita-theme]{color-scheme:dark}
 html[data-marmita-theme] body{background:var(--mbase);color:var(--mink)}
 html[data-marmita-theme] :is(.mast,.hero){background:var(--mhead)}
@@ -65,7 +67,7 @@ function totalsHtml(mode){return '<div class="total"><span>'+(mode==='Retiro'?'T
 function saveCart(){saveLocal(CART_KEY,cart.map(({image,...x})=>x))}
 function syncCart(){cart=cart.flatMap(x=>{const p=items().find(q=>q.id===x.id);return p&&!p.soldOut&&x.qty>0?[{...x,name:p.name,price:p.variants[0].price,image:p.image}]:[]});saveCart()}
 const MARMITA_THEME_KEY='la-marmita-demo-theme-v1';
-const marmitaThemes=[["verde","Verde bodegón"],["bordo","Bordó"],["petroleo","Azul petróleo"],["carbon","Carbón y cobre"]];
+const marmitaThemes=[["verde","Verde bodegón"],["bordo","Bordó"],["petroleo","Azul petróleo"],["carbon","Carbón y cobre"],["negro","Negro puro"]];
 let marmitaTheme='verde';
 try{const saved=localStorage.getItem(MARMITA_THEME_KEY);if(marmitaThemes.some(([id])=>id===saved))marmitaTheme=saved}catch{}
 function applyMarmitaTheme(id){
@@ -73,7 +75,7 @@ function applyMarmitaTheme(id){
  marmitaTheme=id;
  document.documentElement.setAttribute('data-marmita-theme',id);
  const label=document.querySelector('meta[name="theme-color"]');
- if(label)label.setAttribute('content',({verde:'#17241b',bordo:'#2a1820',petroleo:'#142933',carbon:'#231f1e'})[id]);
+ if(label)label.setAttribute('content',({verde:'#17241b',bordo:'#2a1820',petroleo:'#142933',carbon:'#231f1e',negro:'#090909'})[id]);
  document.querySelectorAll('[data-theme-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.themeChoice===id)));
  try{localStorage.setItem(MARMITA_THEME_KEY,id)}catch{}
 }
