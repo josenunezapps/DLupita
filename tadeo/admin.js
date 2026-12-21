@@ -49,6 +49,7 @@
 .ta input,.ta select,.ta textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px;font:inherit;background:var(--tcard);color:var(--text);margin-top:4px;min-height:44px}
 .ta textarea{min-height:76px;resize:vertical}.ta label{display:block;font-size:13px;font-weight:700;margin-top:10px}
 .ta input[type=checkbox],.ta input[type=radio]{width:20px;height:20px;min-height:0;margin:0}
+.ta-sws{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 12px}.ta-sw{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;font-size:13px;font-weight:700;padding:10px 4px;border:2px solid var(--line);border-radius:12px;cursor:pointer;background:var(--tcard);margin:0}.ta-sw input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;margin:0}.ta-sw span{width:34px;height:34px;border-radius:50%;display:block;box-shadow:inset 0 0 0 3px #fff8}.ta-sw:has(input:checked){border-color:var(--orange);box-shadow:0 0 0 2px var(--orange)}.ta-sw:has(input:focus-visible){outline:3px solid var(--orange);outline-offset:2px}
 .ta-check{display:flex;gap:10px;align-items:center;font-size:14px;font-weight:700;margin-top:10px}.ta-check input{flex:none}
 .ta-sw{display:flex;align-items:center;justify-content:space-between;gap:12px}.ta-sw button{flex:none;position:relative;width:62px;height:34px;border-radius:999px;border:0;background:#b9bcc4;cursor:pointer;transition:background .2s}.ta-sw button::after{content:'';position:absolute;top:4px;left:4px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.35)}.ta-sw button.on{background:#1c9c4b}.ta-sw button.on::after{transform:translateX(28px)}
 .ta-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ta-grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
@@ -264,6 +265,10 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
 <label>WhatsApp del local (con código de país, solo números)<input name="phone" type="tel" inputmode="numeric" value="${esc(s.phone)}" required></label>
 <label>Dirección<input name="address" type="text" maxlength="150" value="${esc(s.address)}"></label>
 <label>Instagram (sin @)<input name="instagram" type="text" maxlength="40" value="${esc(s.instagram)}"></label></div>
+<div class="ta-card"><h2 class="ta-h" style="margin-top:0">Apariencia</h2>
+<p class="ta-note" style="margin:0 0 8px">Elegí el color principal de la tienda. Se ve al instante; queda guardado con el botón de abajo.</p>
+<div class="ta-sws">${[['rojo','Rojo','#e8092c'],['azul','Azul','#1f6feb'],['verde','Verde','#12a150'],['naranja','Naranja','#d9560a'],['violeta','Violeta','#7c3aed'],['bordo','Bordó','#a3123a']].map(([k,n,c]) => `<label class="ta-sw"><input type="radio" name="palette" value="${k}" ${(s.palette || 'rojo') === k ? 'checked' : ''}><span style="background:${c}"></span>${n}</label>`).join('')}</div>
+<label>Tema que ve el cliente al entrar (él puede cambiarlo con el botón de sol/luna)<select name="theme"><option value="auto" ${(s.theme || 'auto') === 'auto' ? 'selected' : ''}>Automático (día claro, noche oscuro)</option><option value="light" ${s.theme === 'light' ? 'selected' : ''}>Siempre claro</option><option value="dark" ${s.theme === 'dark' ? 'selected' : ''}>Siempre oscuro</option></select></label></div>
 <div class="ta-card"><h2 class="ta-h" style="margin-top:0">Pedidos</h2>
 <label>Costo de envío ($) — dejalo vacío para confirmarlo en cada pedido<input name="deliveryFee" type="number" min="0" step="50" inputmode="numeric" value="${s.deliveryFee ?? ''}"></label>
 <div class="ta-check"><input id="wao" type="checkbox" name="whatsappOrders" ${s.whatsappOrders !== false ? 'checked' : ''}><label for="wao" style="margin:0">Ofrecer al cliente avisar el pedido también por WhatsApp</label></div></div>
@@ -351,7 +356,7 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
       return save(() => settingsCall({ banners: [{ title: fd.get('t0'), text: fd.get('p0') }, { title: fd.get('t1'), text: fd.get('p1') }] }), 'Promociones guardadas.');
     }
     if (kind === 'config') {
-      return save(() => settingsCall({ phone: fd.get('phone'), address: fd.get('address'), instagram: fd.get('instagram'), deliveryFee: fd.get('deliveryFee'), whatsappOrders: fd.has('whatsappOrders') }), 'Configuración guardada.');
+      return save(() => settingsCall({ phone: fd.get('phone'), address: fd.get('address'), instagram: fd.get('instagram'), deliveryFee: fd.get('deliveryFee'), whatsappOrders: fd.has('whatsappOrders'), palette: fd.get('palette'), theme: fd.get('theme') }), 'Configuración guardada.');
     }
     if (kind === 'password') {
       return save(async () => { await call('admin/password', 'POST', { current: fd.get('current'), next: fd.get('next') }); }, 'Contraseña cambiada.');
@@ -360,6 +365,7 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
 
   async function onChange(e) {
     const t = e.target;
+    if (t.name === 'palette' && window.tadeoPalette) { window.tadeoPalette(t.value); return; }
     if (t.dataset && t.dataset.offerPhoto !== undefined && t.files[0]) {
       try { readOffers(); const i = Number(t.dataset.offerPhoto); offerDraft[i].image = await shrink(t.files[0]); render(); } catch (err) { notify(err.message, true); render(); }
     }
