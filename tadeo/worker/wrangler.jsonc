@@ -1,0 +1,19 @@
+{
+  // Tadeo Minimarket: la tienda (carpeta tadeo/) + la API (/api/*) + el panel (#admin) en un solo Worker.
+  "name": "tadeo",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "..",
+    "binding": "ASSETS",
+    "not_found_handling": "none"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "tadeo", "database_id": "REEMPLAZAR_CON_ID_DE_D1" }
+  ],
+  "routes": [
+    { "pattern": "tadeo.zenix.com.ar", "custom_domain": true }
+  ],
+  "workers_dev": true,
+  "observability": { "enabled": true }
+}
