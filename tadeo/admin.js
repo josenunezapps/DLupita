@@ -187,25 +187,61 @@ ${o.discount ? `<div class="ta-muted">🏷 Cupón ${esc(o.coupon)}: −${money(o
 <div style="display:flex;gap:4px;align-items:flex-end;height:64px;margin-top:12px" role="img" aria-label="Ventas de los últimos 14 días">${s.days.map(d => `<div title="${d.day}: ${money(d.total)}" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%"><div style="width:100%;border-radius:4px 4px 0 0;background:var(--orange);opacity:${d.total ? 1 : .18};height:${Math.max(4, Math.round(d.total / max * 52))}px"></div><span class="ta-muted" style="font-size:10px;margin-top:2px">${dn[new Date(d.day + 'T12:00:00Z').getUTCDay()]}</span></div>`).join('')}</div>
 <p class="ta-muted" style="margin-top:8px">Los totales se conservan aunque los pedidos viejos se borren a los 90 días. El envío a confirmar se suma cuando lo confirmás.</p></div>`;
   }
-  function weekOrders() { const from = Date.now() - 7 * 86400000; return orders.done.filter(o => o.status === 'entregado' && (o.done_at || 0) >= from); }
+  function weekOrders(off) { const hi = Date.now() - (off || 0) * 7 * 86400000, from = hi - 7 * 86400000; return orders.done.filter(o => o.status === 'entregado' && (o.done_at || 0) >= from && (o.done_at || 0) < hi); }
+  const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   function reportData() {
-    const w = weekOrders(), total = w.reduce((a, o) => a + o.total, 0), top = {}, pay = { efectivo: 0, transferencia: 0 }, hours = {};
-    w.forEach(o => { pay[o.pay === 'transferencia' ? 'transferencia' : 'efectivo']++; const h = new Date(o.created).getHours(); hours[h] = (hours[h] || 0) + 1; o.items.forEach(i => { const t = top[i.name] || (top[i.name] = { qty: 0, sum: 0 }); t.qty += i.qty; t.sum += i.qty * (i.price || 0); }); });
-    const best = Object.entries(top).sort((x, y) => y[1].qty - x[1].qty).slice(0, 5), peak = Object.entries(hours).sort((x, y) => y[1] - x[1])[0];
-    return { n: w.length, total, avg: w.length ? Math.round(total / w.length) : 0, best, pay, peak };
+    const w = weekOrders(), prev = weekOrders(1), total = w.reduce((a, o) => a + o.total, 0), ptotal = prev.reduce((a, o) => a + o.total, 0), top = {}, pay = { efectivo: 0, transferencia: 0 }, hours = {}, days = {};
+    let envios = 0, cupones = 0, descuento = 0;
+    w.forEach(o => { pay[o.pay === 'transferencia' ? 'transferencia' : 'efectivo']++; if (o.mode === 'envio') envios++; if (o.coupon) { cupones++; descuento += o.discount || 0; } const h = new Date(o.created).getHours(); hours[h] = (hours[h] || 0) + 1; const d = new Date(o.done_at || o.created).getDay(); days[d] = (days[d] || 0) + o.total; o.items.forEach(i => { const t = top[i.name] || (top[i.name] = { qty: 0, sum: 0 }); t.qty += i.qty; t.sum += i.qty * (i.price || 0); }); });
+    const best = Object.entries(top).sort((x, y) => y[1].qty - x[1].qty).slice(0, 5), peak = Object.entries(hours).sort((x, y) => y[1] - x[1])[0], bestDay = Object.entries(days).sort((x, y) => y[1] - x[1])[0];
+    const before = new Set(orders.done.filter(o => o.status === 'entregado' && (o.done_at || 0) < Date.now() - 7 * 86400000).map(o => String(o.phone || '').replace(/\D/g, '').slice(-10)));
+    const back = new Set(w.map(o => String(o.phone || '').replace(/\D/g, '').slice(-10)).filter(p => p && before.has(p))).size;
+    const prods = (data && data.products) || [], sold = new Set(Object.keys(top));
+    const low = prods.filter(p => p.active !== false && Number.isInteger(p.stock) && p.stock <= 5).map(p => p.name).slice(0, 4);
+    const idle = prods.filter(p => p.active !== false && !p.soldOut && !sold.has(p.name)).map(p => p.name).slice(0, 4);
+    const tips = [];
+    if (w.length && peak) tips.push(`Tené todo listo entre las ${peak[0]} y las ${(+peak[0] + 1) % 24} hs: ahí entran más pedidos.`);
+    if (low.length) tips.push(`Reponé pronto: ${low.join(', ')}.`);
+    if (w.length && idle.length) tips.push(`No se vendieron: ${idle.join(', ')}. Ponelos en promo o sacalos para no tener stock parado.`);
+    if (w.length && pay.transferencia * 2 >= w.length) tips.push('Más de la mitad pagó por transferencia: menos efectivo para contar y guardar.');
+    return { n: w.length, total, avg: w.length ? Math.round(total / w.length) : 0, best, pay, peak, bestDay, envios, cupones, descuento, back, prevTotal: ptotal, prevN: prev.length, tips: tips.slice(0, 3) };
   }
+  function vsPrev(r) { if (!r.prevN) return ''; const p = Math.round((r.total - r.prevTotal) / (r.prevTotal || 1) * 100); return (p >= 0 ? '+' : '') + p + '% vs la semana anterior'; }
   function reportText() {
     const r = reportData();
     if (!r.n) return 'Resumen de la semana de Tadeo Minimarket: todavía no hay pedidos entregados en los últimos 7 días.';
-    return `Resumen de la semana · Tadeo Minimarket\nPedidos entregados: ${r.n}\nVentas: ${money(r.total)}\nTicket promedio: ${money(r.avg)}\nTransferencia: ${r.pay.transferencia} · Efectivo: ${r.pay.efectivo}${r.peak ? '\nHora más pedida: ' + r.peak[0] + ' hs' : ''}\nLo más pedido:\n${r.best.map(([n, t], i) => (i + 1) + '. ' + n + ' (' + t.qty + ')').join('\n')}`;
+    const L = ['Resumen de la semana · Tadeo Minimarket', `Pedidos entregados: ${r.n}`, `Ventas: ${money(r.total)}${vsPrev(r) ? ' (' + vsPrev(r) + ')' : ''}`, `Ticket promedio: ${money(r.avg)}`];
+    if (r.bestDay) L.push(`Mejor día: ${DIAS[r.bestDay[0]]}`);
+    if (r.peak) L.push(`Hora más pedida: ${r.peak[0]} hs`);
+    L.push(`Envío: ${r.envios} · Retiro: ${r.n - r.envios}`, `Transferencia: ${r.pay.transferencia} · Efectivo: ${r.pay.efectivo}`);
+    if (r.back) L.push(`Clientes que volvieron a comprar: ${r.back}`);
+    if (r.cupones) L.push(`Cupones usados: ${r.cupones} (${money(r.descuento)} de descuento)`);
+    L.push('Lo más pedido:', ...r.best.map(([n, t], i) => (i + 1) + '. ' + n + ' (' + t.qty + ')'));
+    if (r.tips.length) L.push('', 'Para ahorrar tiempo y plata:', ...r.tips.map(t => '• ' + t));
+    return L.join('\n');
+  }
+  function clientMsg() {
+    const r = reportData(), today = new Date().toISOString().slice(0, 10), s = (data && data.settings) || {};
+    const offers = (s.offers || []).filter(o => !o.until || o.until >= today).slice(0, 3), cp = (s.coupons || [])[0];
+    const L = ['¡Hola! Esto es lo que hay en Tadeo Minimarket 🛒', ''];
+    if (offers.length) { L.push('🔥 Promos de la semana:', ...offers.map(o => '• ' + o.title + (o.price ? ' — ' + money(o.price) : ''))); L.push(''); }
+    if (r.best.length) { L.push('⭐ Lo más pedido esta semana:', ...r.best.slice(0, 3).map(([n]) => '• ' + n)); L.push(''); }
+    if (cp) { L.push(`🎟️ Con el cupón ${cp.code} tenés ${cp.percent}% de descuento.`); L.push(''); }
+    L.push('Pedí desde la tienda, sin esperar a que te atiendan:', STORE_URL);
+    return L.join('\n');
   }
   function reportHtml() {
-    const r = reportData();
+    const r = reportData(), cm = clientMsg();
     return `<div class="ta-card"><div class="ta-row"><strong>Resumen de la semana</strong><span class="ta-muted">Últimos 7 días</span></div>
-${r.n ? `<div class="ta-grid" style="margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))"><div><div class="ta-muted">Pedidos</div><strong style="font-size:20px">${r.n}</strong></div><div><div class="ta-muted">Ventas</div><strong style="font-size:20px">${money(r.total)}</strong></div><div><div class="ta-muted">Ticket promedio</div><strong style="font-size:20px">${money(r.avg)}</strong></div></div>
+${r.n ? `<div class="ta-grid" style="margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))"><div><div class="ta-muted">Pedidos</div><strong style="font-size:20px">${r.n}</strong></div><div><div class="ta-muted">Ventas</div><strong style="font-size:20px">${money(r.total)}</strong>${vsPrev(r) ? `<div class="ta-muted" style="font-size:12px">${esc(vsPrev(r))}</div>` : ''}</div><div><div class="ta-muted">Ticket promedio</div><strong style="font-size:20px">${money(r.avg)}</strong></div></div>
 <div class="ta-muted" style="margin-top:10px">Lo más pedido</div><ol style="margin:4px 0 0;padding-left:20px">${r.best.map(([n, t]) => `<li>${esc(n)} <span class="ta-muted">× ${t.qty}</span></li>`).join('')}</ol>
-<div class="ta-muted" style="margin-top:8px">Transferencia: ${r.pay.transferencia} · Efectivo: ${r.pay.efectivo}${r.peak ? ' · Hora más pedida: ' + r.peak[0] + ' hs' : ''}</div>` : '<p class="ta-muted" style="margin:10px 0 0">Todavía no hay pedidos entregados en los últimos 7 días.</p>'}
-<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="ta-btn green sm" type="button" data-act="report-wa">Compartir por WhatsApp</button><button class="ta-btn soft sm" type="button" data-act="report-copy">Copiar resumen</button></div></div>`;
+<div class="ta-muted" style="margin-top:8px">Envío: ${r.envios} · Retiro: ${r.n - r.envios} · Transferencia: ${r.pay.transferencia} · Efectivo: ${r.pay.efectivo}${r.bestDay ? ' · Mejor día: ' + DIAS[r.bestDay[0]] : ''}${r.peak ? ' · Hora más pedida: ' + r.peak[0] + ' hs' : ''}${r.back ? ' · Volvieron a comprar: ' + r.back : ''}</div>
+${r.tips.length ? `<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#fff7e6"><strong>Para ahorrar tiempo y plata</strong><ul style="margin:4px 0 0;padding-left:18px">${r.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}` : '<p class="ta-muted" style="margin:10px 0 0">Todavía no hay pedidos entregados en los últimos 7 días.</p>'}
+<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="ta-btn green sm" type="button" data-act="report-wa">Compartir por WhatsApp</button><button class="ta-btn soft sm" type="button" data-act="report-copy">Copiar resumen</button></div></div>
+<div class="ta-card"><div class="ta-row"><strong>Mensaje para tus clientes</strong><span class="ta-muted">Listo para mandar</span></div>
+<p class="ta-muted" style="margin:6px 0 8px">Se arma solo con tus promos, lo más pedido y tu cupón. Mandalo por WhatsApp o subilo al estado: es la forma más rápida de conseguir pedidos sin gastar en publicidad.</p>
+<pre style="white-space:pre-wrap;font:inherit;background:#f4f4f1;border-radius:10px;padding:10px 12px;margin:0">${esc(cm)}</pre>
+<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="ta-btn green sm" type="button" data-act="client-wa">Mandar por WhatsApp</button><button class="ta-btn soft sm" type="button" data-act="client-copy">Copiar mensaje</button></div></div>`;
   }
   function ordersView() {
     const done = orders.done.filter(o => o.status === 'entregado'), canc = orders.done.filter(o => o.status === 'cancelado');
@@ -466,6 +502,7 @@ ${clubRes ? `<p style="margin:10px 0 0"><strong>${esc(clubRes)}</strong></p>` : 
       } catch (x) { clubRes = x.message; }
       render(); return;
     }
+    if (act === 'client-wa' || act === 'client-copy') { const t = clientMsg(); if (act === 'client-copy') { try { await navigator.clipboard.writeText(t); notify('Mensaje copiado.'); } catch (x) { notify(t); } render(); } else window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener,noreferrer'); return; }
     if (act === 'report-wa' || act === 'report-copy') { const t = reportText(); if (act === 'report-copy') { try { await navigator.clipboard.writeText(t); notify('Resumen copiado.'); } catch (x) { notify(t); } render(); } else window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener'); return; }
     if (act === 'close') { return; }                       // el enlace cambia el hash y el tablero se cierra solo
     if (act === 'logout') { try { await call('logout', 'POST', {}); } catch (x) {} setToken(null); data = null; notify(''); render(); return; }
