@@ -56,14 +56,21 @@ export async function notifyAll(env, payload) {
   const { results } = await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push_subs').all();
   if (!results.length) return 0;
   const text = JSON.stringify(payload);
+  const log = [];
   const res = await Promise.allSettled(results.map(async s => {
-    const r = await fetch(s.endpoint, {
-      method: 'POST', body: await encrypt(s, text),
-      headers: { Authorization: await authHeader(env, s.endpoint), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'high' },
-    });
-    if (r.status === 404 || r.status === 410) await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(s.endpoint).run();
-    if (!r.ok) throw new Error('push ' + r.status);
+    const host = new URL(s.endpoint).host;
+    try {
+      const r = await fetch(s.endpoint, {
+        method: 'POST', body: await encrypt(s, text),
+        headers: { Authorization: await authHeader(env, s.endpoint), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'high' },
+      });
+      if (r.status === 404 || r.status === 410) await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(s.endpoint).run();
+      const detail = r.ok ? '' : (await r.text().catch(() => '')).slice(0, 160);
+      log.push({ host, id: s.endpoint.slice(-8), status: r.status, detail });
+      if (!r.ok) throw new Error('push ' + r.status);
+    } catch (e) { if (!log.find(x => x.id === s.endpoint.slice(-8))) log.push({ host, id: s.endpoint.slice(-8), status: 0, detail: String(e && e.message || e).slice(0, 160) }); throw e; }
   }));
+  try { await env.DB.prepare("INSERT INTO kv (k, v) VALUES ('lastpush', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify({ at: new Date().toISOString(), tag: payload.tag, log })).run(); } catch (e) {}
   return res.filter(x => x.status === 'fulfilled').length;
 }
 
