@@ -34,7 +34,7 @@
 .ta{position:fixed;inset:0;z-index:300;overflow:auto;background:var(--paper);color:var(--text);font-family:Arial,Helvetica,sans-serif;--tcard:#fff;--tsoft:#eef0f2}
 [data-theme=dark] .ta{--tcard:#15171d;--tsoft:#1d2028}
 .ta *{box-sizing:border-box}.ta h1,.ta h2,.ta h3,.ta p{margin:0}
-.ta-wrap{max-width:980px;margin:auto;padding:16px 16px 90px}
+.ta-wrap{max-width:1320px;margin:auto;padding:16px 16px 90px}
 .ta-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
 .ta-top h1{font-size:22px;letter-spacing:-.5px}.ta-top small{display:block;color:var(--muted);font-size:12px;font-weight:400;letter-spacing:0}
 .ta-tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0 10px;position:sticky;top:0;background:var(--paper);z-index:2}
@@ -66,7 +66,7 @@
 .ta-login{max-width:380px;margin:12vh auto 0}.ta-login h1{font-size:26px;margin-bottom:6px}
 .ta-day{display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.ta-day .ta-times{display:flex;gap:8px;align-items:center}.ta-day input[type=time]{margin:0;min-width:0;width:100%;padding-left:8px;padding-right:6px}.ta-day .ta-times>input{flex:1 1 0;min-width:0}.ta-day{grid-template-columns:96px minmax(0,1fr)}@media(max-width:420px){.ta-day input[type=time]{font-size:14px;padding:0 4px}.ta-day input[type=time]::-webkit-calendar-picker-indicator{display:none}}
 .ta-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.ta-seg label{margin:0;border:1px solid var(--line);border-radius:10px;padding:12px 6px;text-align:center;cursor:pointer;background:var(--tcard);font-size:13px}.ta-seg label:has(input:checked){border-color:var(--orange);background:#e8092c14;color:var(--orange)}.ta-seg input{position:absolute;opacity:0;width:1px;height:1px}
-.ta-save{position:sticky;bottom:0;padding:10px 0;background:linear-gradient(transparent,var(--paper) 30%)}
+.ta-save{position:sticky;bottom:0;padding:10px 0;background:linear-gradient(transparent,var(--paper) 30%)}@media(min-width:1000px){form[data-form=config]{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;align-items:start}form[data-form=config] .ta-save{grid-column:1/-1}}
 `;
 
   function mount() {
