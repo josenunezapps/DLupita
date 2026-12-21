@@ -46,7 +46,7 @@ const SCHEMA = [
 const SEED_SETTINGS = {
   phone: '5492901612689', address: 'Puerto Español 1746, Ushuaia, Tierra del Fuego, Argentina', instagram: '',
   hours: [[600, 1320], [600, 1320], [600, 1320], [600, 1320], [600, 1320], [600, 1320], [600, 1320]],   // 0=Dom … 6=Sáb · minutos desde 00:00 · cierre > 1440 = pasada la medianoche
-  hoursConfirmed: false, status: 'auto', notice: '', offers: [{"title": "Promo fiestas: pan dulce + 2 kg de milanesas", "text": "Armá tu mesa de Navidad y Año Nuevo con pan dulce Delipan de 400 g y 2 kg de milanesas de pollo.", "price": 26500, "until": "2026-12-31", "image": "promopan"}, {"title": "Hamburguesas: 1 kg de carne + 1 kg de pollo", "text": "Llevá 2 kg de hamburguesas a precio promo.", "price": 22500, "until": "2026-12-31", "image": "hambcarne"}], deliveryFee: 0, delivery: true, whatsappOrders: true,
+  transfer: { alias: '', cbu: '', holder: '', bank: '' }, hoursConfirmed: false, status: 'auto', notice: '', offers: [{"title": "Promo fiestas: pan dulce + 2 kg de milanesas", "text": "Armá tu mesa de Navidad y Año Nuevo con pan dulce Delipan de 400 g y 2 kg de milanesas de pollo.", "price": 26500, "until": "2026-12-31", "image": "promopan"}, {"title": "Hamburguesas: 1 kg de carne + 1 kg de pollo", "text": "Llevá 2 kg de hamburguesas a precio promo.", "price": 22500, "until": "2026-12-31", "image": "hambcarne"}], deliveryFee: 0, delivery: true, whatsappOrders: true,
   banners: [{"title": "Combos familiares", "text": "Más compras, menos pagás."}, {"title": "Envíos sin cargo", "text": "De 18 a 20 hs. Todos los medios de pago."}],
 };
 const SEED_PRODUCTS = [
@@ -106,6 +106,7 @@ function ensureReady(env) {
   // Crea las tablas y carga los datos de ejemplo una sola vez por instancia del Worker.
   return ready ??= (async () => {
     await env.DB.batch(SCHEMA.map(s => env.DB.prepare(s)));
+    try { await env.DB.prepare("ALTER TABLE orders ADD COLUMN pay TEXT NOT NULL DEFAULT 'efectivo'").run(); } catch (e) { /* la columna ya existe */ }
     // Libro de ventas: suma lo entregado por día y NO se borra con los pedidos viejos. Se arma una vez con lo ya entregado.
     if (!(await env.DB.prepare("SELECT 1 AS x FROM kv WHERE k = 'sales_bf'").first())) {
       await env.DB.batch([
@@ -199,6 +200,12 @@ function cleanSettings(s, cur) {
     offers, phone, address: str(s.address ?? cur.address, 150), instagram: str(s.instagram ?? cur.instagram, 40).replace(/^@/, '').replace(/[^A-Za-z0-9._]/g, ''),
     hours, hoursConfirmed: s.hoursConfirmed === undefined ? !!cur.hoursConfirmed : !!s.hoursConfirmed, status,
     notice: str(s.notice ?? cur.notice, 140), deliveryFee, delivery: s.delivery === undefined ? cur.delivery !== false : s.delivery !== false, whatsappOrders: s.whatsappOrders === undefined ? cur.whatsappOrders !== false : s.whatsappOrders !== false,
+    transfer: (() => {
+      const t = s.transfer && typeof s.transfer === 'object' ? s.transfer : (cur.transfer || {});
+      const alias = str(t.alias, 40).replace(/\s/g, '').replace(/[^A-Za-z0-9._-]/g, ''), cbu = String(t.cbu ?? '').replace(/\D/g, '');
+      if (cbu && cbu.length !== 22) fail(400, 'El CBU o CVU tiene que tener 22 números.');
+      return { alias, cbu, holder: str(t.holder, 80), bank: str(t.bank, 60) };
+    })(),
     banners: banners.map(b => ({ title: str(b?.title, 40), text: str(b?.text, 120) })),
   };
 }
@@ -273,14 +280,15 @@ async function api(req, env, url, ctx) {
       return { id: p.id, name: p.name, price: p.price, qty };
     });
     if (mode === 'envio' && settings.delivery === false) fail(400, 'Este local no hace envíos. Elegí retiro en el local.');
+    const tr = settings.transfer || {}, pay = o.pay === 'transferencia' && (tr.alias || tr.cbu) ? 'transferencia' : 'efectivo';
     const delivery = mode === 'envio' ? (Number.isSafeInteger(settings.deliveryFee) ? settings.deliveryFee : null) : 0;   // null = a confirmar
     const total = items.reduce((a, x) => a + x.price * x.qty, 0) + (delivery || 0);
-    const res = await env.DB.prepare('INSERT INTO orders (created, name, phone, mode, address, notes, items, total, delivery) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
-      .bind(now(), name, phone, mode, mode === 'envio' ? address : '', notes, JSON.stringify(items), total, delivery).first();
+    const res = await env.DB.prepare('INSERT INTO orders (created, name, phone, mode, address, notes, items, total, delivery, pay) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
+      .bind(now(), name, phone, mode, mode === 'envio' ? address : '', notes, JSON.stringify(items), total, delivery, pay).first();
     await env.DB.batch([env.DB.prepare('INSERT INTO attempts (ip, at) VALUES (?, ?)').bind(ip, now()), env.DB.prepare('DELETE FROM attempts WHERE at < ?').bind(since), env.DB.prepare('DELETE FROM orders WHERE created < ?').bind(now() - ORDER_DAYS * 86400000)]);
-    const aviso = notifyAll(env, { title: `Nuevo pedido #${res.id}`, body: `${name} · ${mode === 'envio' ? 'Envío' : 'Retiro'} · $${total.toLocaleString('es-AR')}${delivery === null ? ' + envío' : ''}`, url: './#admin', tag: 'pedido-' + res.id }).catch(e => console.error('push', e));
+    const aviso = notifyAll(env, { title: `Nuevo pedido #${res.id}`, body: `${name} · ${mode === 'envio' ? 'Envío' : 'Retiro'} · ${pay === 'transferencia' ? 'Transferencia' : 'Efectivo'} · $${total.toLocaleString('es-AR')}${delivery === null ? ' + envío' : ''}`, url: './#admin', tag: 'pedido-' + res.id }).catch(e => console.error('push', e));
     ctx?.waitUntil?.(aviso);
-    return json(req, { id: res.id, total, delivery, whatsapp: settings.whatsappOrders !== false, phone: settings.phone });
+    return json(req, { id: res.id, total, delivery, pay, whatsapp: settings.whatsappOrders !== false, phone: settings.phone });
   }
 
   if (m === 'POST' && path === 'login') {

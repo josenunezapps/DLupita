@@ -140,7 +140,9 @@ ${msgHtml()}${body}</div>`;
   function waConfirm(o) {
     const lines = o.items.map(i => `• ${i.qty} × ${i.name}`).join('\n');
     const env = o.mode === 'envio' ? `\nEnvío: ${o.delivery == null ? 'a confirmar' : money(o.delivery)}` : '\nRetiro en el local';
-    const txt = `Hola ${o.name}, ¡tu pedido #${o.id} de Tadeo Minimarket está confirmado!\n${lines}${env}\nTotal: ${money(o.total)}${o.eta ? '\nTiempo estimado: ' + o.eta : ''}\n¡Gracias!`;
+    const t = (data && data.settings && data.settings.transfer) || {};
+    const tr = o.pay === 'transferencia' ? `\nPagás por transferencia:${t.alias ? '\nAlias: ' + t.alias : ''}${t.cbu ? '\nCBU/CVU: ' + t.cbu : ''}${t.holder ? '\nTitular: ' + t.holder : ''}${t.bank ? '\nBanco: ' + t.bank : ''}\nMandanos el comprobante por acá.` : '';
+    const txt = `Hola ${o.name}, ¡tu pedido #${o.id} de Tadeo Minimarket está confirmado!\n${lines}${env}\nTotal: ${money(o.total)}${o.eta ? '\nTiempo estimado: ' + o.eta : ''}${tr}\n¡Gracias!`;
     return `https://wa.me/${waPhone(o.phone)}?text=${encodeURIComponent(txt)}`;
   }
   function orderCard(o) {
@@ -157,7 +159,7 @@ ${env ? `<label>Costo de envío ($)<input name="delivery" type="number" min="0" 
     else if (o.status === 'confirmado') actions = `<a class="ta-btn green sm" target="_blank" rel="noopener noreferrer" href="${waConfirm(o)}">Avisar por WhatsApp</a> <button class="ta-btn sm" data-act="order" data-status="entregado" data-id="${o.id}">Marcar entregado</button> <button class="ta-btn danger sm" data-act="order" data-status="cancelado" data-id="${o.id}">Cancelar</button>`;
     else actions = `<button class="ta-btn soft sm" data-act="order" data-status="pendiente" data-id="${o.id}">Volver a pendiente</button>`;
     return `<div class="ta-card"><div class="ta-row"><strong>#${o.id} · ${esc(o.name)}</strong><span class="ta-chip ${chip[0]}">${chip[1]}</span></div>
-<div class="ta-muted">${when}${o.done_at ? (o.status === 'entregado' ? ' · Entregado ' : ' · Cancelado ') + new Date(o.done_at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''} · ${env ? 'Envío' : 'Retiro en el local'} · <a href="https://wa.me/${esc(o.phone)}" target="_blank" rel="noopener noreferrer">${esc(o.phone)}</a></div>
+<div class="ta-muted">${when}${o.done_at ? (o.status === 'entregado' ? ' · Entregado ' : ' · Cancelado ') + new Date(o.done_at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''} · ${env ? 'Envío' : 'Retiro en el local'} · <strong>${o.pay === 'transferencia' ? '🏦 Transferencia' : '💵 Efectivo'}</strong> · <a href="https://wa.me/${esc(o.phone)}" target="_blank" rel="noopener noreferrer">${esc(o.phone)}</a></div>
 ${env ? `<div style="margin-top:6px">📍 ${esc(o.address)}</div>` : ''}
 <ul class="ta-lines">${o.items.map(i => `<li>${i.qty} × ${esc(i.name)} <span class="ta-muted">${money(i.price * i.qty)}</span></li>`).join('')}</ul>
 ${o.notes ? `<div class="ta-muted">📝 ${esc(o.notes)}</div>` : ''}
@@ -264,6 +266,12 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
 <label>WhatsApp del local (con código de país, solo números)<input name="phone" type="tel" inputmode="numeric" value="${esc(s.phone)}" required></label>
 <label>Dirección<input name="address" type="text" maxlength="150" value="${esc(s.address)}"></label>
 <label>Instagram (sin @)<input name="instagram" type="text" maxlength="40" value="${esc(s.instagram)}"></label></div>
+<div class="ta-card"><h2 class="ta-h" style="margin-top:0">Transferencia bancaria</h2>
+<p class="ta-note" style="margin:0 0 8px">Si cargás el alias o el CBU, el cliente puede elegir pagar por transferencia y ve estos datos. Si lo dejás vacío, solo se ofrece efectivo.</p>
+<label>Alias<input name="tr_alias" type="text" maxlength="40" autocapitalize="none" value="${esc((s.transfer || {}).alias)}"></label>
+<label>CBU o CVU (22 números)<input name="tr_cbu" type="text" inputmode="numeric" maxlength="30" value="${esc((s.transfer || {}).cbu)}"></label>
+<label>Titular<input name="tr_holder" type="text" maxlength="80" value="${esc((s.transfer || {}).holder)}"></label>
+<label>Banco o billetera<input name="tr_bank" type="text" maxlength="60" value="${esc((s.transfer || {}).bank)}"></label></div>
 <div class="ta-card"><h2 class="ta-h" style="margin-top:0">Pedidos</h2>
 <label>Costo de envío ($) — dejalo vacío para confirmarlo en cada pedido<input name="deliveryFee" type="number" min="0" step="50" inputmode="numeric" value="${s.deliveryFee ?? ''}"></label>
 <div class="ta-check"><input id="wao" type="checkbox" name="whatsappOrders" ${s.whatsappOrders !== false ? 'checked' : ''}><label for="wao" style="margin:0">Ofrecer al cliente avisar el pedido también por WhatsApp</label></div></div>
@@ -351,7 +359,7 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
       return save(() => settingsCall({ banners: [{ title: fd.get('t0'), text: fd.get('p0') }, { title: fd.get('t1'), text: fd.get('p1') }] }), 'Promociones guardadas.');
     }
     if (kind === 'config') {
-      return save(() => settingsCall({ phone: fd.get('phone'), address: fd.get('address'), instagram: fd.get('instagram'), deliveryFee: fd.get('deliveryFee'), whatsappOrders: fd.has('whatsappOrders') }), 'Configuración guardada.');
+      return save(() => settingsCall({ phone: fd.get('phone'), address: fd.get('address'), instagram: fd.get('instagram'), deliveryFee: fd.get('deliveryFee'), whatsappOrders: fd.has('whatsappOrders'), transfer: { alias: fd.get('tr_alias'), cbu: fd.get('tr_cbu'), holder: fd.get('tr_holder'), bank: fd.get('tr_bank') } }), 'Configuración guardada.');
     }
     if (kind === 'password') {
       return save(async () => { await call('admin/password', 'POST', { current: fd.get('current'), next: fd.get('next') }); }, 'Contraseña cambiada.');
