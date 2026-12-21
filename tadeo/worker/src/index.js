@@ -56,8 +56,8 @@ const SEED_PRODUCTS = [
   ["P04", "Combo 4", "Combos familiares", "2 kg de pata muslo, 2 kg de alitas y 2 kg de pechugas.", 44000, "combo4", 1],
   ["P05", "Combo 5", "Combos familiares", "2 kg de pechugas y 2 kg de milanesas de pollo.", 45000, "combo5", 1],
   ["P06", "Combo 6", "Combos familiares", "1 kg de milanesas de pollo, 1 kg de milanesas de carne, 1 kg de hamburguesas de pollo y 1 kg de hamburguesas de carne.", 53000, "combo6", 1],
-  ["P07", "Combo 7", "Combos familiares", "1 kg de milanesas de pollo y 1 kg de hamburguesas de carne.", 25000, "combo7", 0],
-  ["P08", "Combo 8", "Combos familiares", "1 kg de milanesas de pollo y 1 kg de milanesas de carne.", 28000, "combo8", 0],
+  ["P07", "Combo 7", "Combos familiares", "1 kg de milanesas de pollo y 1 kg de hamburguesas de carne.", 25000, "combo7", 1],
+  ["P08", "Combo 8", "Combos familiares", "1 kg de milanesas de pollo y 1 kg de milanesas de carne.", 28000, "combo8", 1],
   ["P09", "Pata muslo (kg)", "Pollo", "Pata muslo fresca, por kilo.", 5800, "patamuslo", 0],
   ["P10", "Alitas (kg)", "Pollo", "Alitas frescas, por kilo.", 6500, "alitas", 0],
   ["P11", "Pechugas (kg)", "Pollo", "Pechugas frescas, por kilo.", 9800, "pechugas", 0],
@@ -149,7 +149,7 @@ function cleanProduct(p) {
   const category = CATEGORIES.includes(p.category) ? p.category : fail(400, 'Elegí una categoría.');
   const price = Math.round(Number(p.price));
   if (!Number.isSafeInteger(price) || price <= 0 || price > 100000000) fail(400, 'Revisá el precio.');
-  return { id, name, category, description: str(p.description, 300), price, image: String(p.image || 'pancho'), featured: !!p.featured, active: p.active !== false, soldOut: !!p.soldOut };
+  return { id, name, category, description: str(p.description, 300), price, image: String(p.image || 'combo1'), featured: !!p.featured, active: p.active !== false, soldOut: !!p.soldOut };
 }
 
 async function saveImage(env, id, image) {

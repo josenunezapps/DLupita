@@ -201,7 +201,7 @@ ${list.map(p => `<div class="ta-card"><div class="ta-prod ${p.active ? '' : 'pau
 <label>Foto</label><div class="ta-grid3">${BUILTIN.map(k => `<button type="button" class="ta-photo ${p.image === k ? 'on' : ''}" data-act="pick-photo" data-key="${k}" aria-label="Foto ${k}"><img src="${esc(imgSrc(k))}" alt=""></button>`).join('')}
 ${String(p.image).startsWith('data:') || String(p.image).startsWith('/api/') ? `<button type="button" class="ta-photo on" aria-label="Foto actual"><img src="${esc(imgSrc(p.image))}" alt=""></button>` : ''}</div>
 <label>…o subí una foto propia<input id="photoFile" type="file" accept="image/*"></label>
-<div class="ta-check"><input id="f_feat" name="featured" type="checkbox" ${p.featured ? 'checked' : ''}><label for="f_feat" style="margin:0">Destacado (aparece en la portada, hasta 6)</label></div>
+<div class="ta-check"><input id="f_feat" name="featured" type="checkbox" ${p.featured ? 'checked' : ''}><label for="f_feat" style="margin:0">Destacado (aparece en la portada, hasta 8)</label></div>
 <div class="ta-check"><input id="f_so" name="soldOut" type="checkbox" ${p.soldOut ? 'checked' : ''}><label for="f_so" style="margin:0">Sin stock (se ve gris en la tienda y no se puede pedir)</label></div>
 <div class="ta-check"><input id="f_act" name="active" type="checkbox" ${p.active ? 'checked' : ''}><label for="f_act" style="margin:0">Visible en la tienda (destildalo para ocultar la tarjeta)</label></div>
 <div class="ta-row" style="margin-top:16px"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ta-btn" type="submit" ${busy ? 'disabled' : ''}>${busy ? 'Guardando…' : 'Guardar'}</button><button class="ta-btn soft" type="button" data-act="cancel-edit">Cancelar</button></div>

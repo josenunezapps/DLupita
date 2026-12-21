@@ -9,7 +9,7 @@
     "not_found_handling": "none"
   },
   "d1_databases": [
-    { "binding": "DB", "database_name": "tadeo", "database_id": "REEMPLAZAR_CON_ID_DE_D1" }
+    { "binding": "DB", "database_name": "tadeo", "database_id": "035c1868-c0f6-41ca-ae28-7d75c8934ea6" }
   ],
   "routes": [
     { "pattern": "tadeo.zenix.com.ar", "custom_domain": true }
