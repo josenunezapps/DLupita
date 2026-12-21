@@ -1,5 +1,5 @@
 /* Tadeo Minimarket · service worker: guarda la tienda para abrirla sin conexión. Nunca guarda /api. */
-const V = 'tadeo-v15', SHELL = ['./', 'index.html', 'admin.js', 'icons/icon-192.png'];
+const V = 'tadeo-v16', SHELL = ['./', 'index.html', 'admin.js', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== V).map(n => caches.delete(n)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
@@ -12,7 +12,7 @@ self.addEventListener('fetch', e => {
 /* Avisos de pedidos nuevos (Web Push) */
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) {}
-  e.waitUntil(self.registration.showNotification(d.title || 'Tadeo Minimarket', { body: d.body || '', tag: d.tag || 'tadeo', icon: 'icons/admin-192.png', badge: 'icons/admin-192.png', data: { url: d.url || './#admin' }, renotify: true, vibrate: [200, 100, 200] }));
+  e.waitUntil(self.registration.showNotification(d.title || 'Tadeo Minimarket', { body: d.body || '', tag: d.tag || 'tadeo', icon: 'icons/admin-192.png', badge: 'icons/admin-192.png', data: { url: d.url || './#admin' }, renotify: true, requireInteraction: true, vibrate: [200, 100, 200] }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
