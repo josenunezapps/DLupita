@@ -22,7 +22,7 @@ const MAX_IMAGE = 1_500_000;      // bytes
 const ORDER_DAYS = 90;            // los pedidos se borran solos después de estos días (privacidad)
 const ALLOWED_ORIGINS = [/^https:\/\/tadeo\.zenix\.com\.ar$/, /^https:\/\/josenunezapps\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/, /^https:\/\/[a-z0-9-]+\.workers\.dev$/];
 const CATEGORIES = ['Combos familiares', 'Pollo', 'Carne y hamburguesas', 'Milanesas', 'Fiestas', 'Kiosco y bebidas', 'Almacén'];
-const BUILTIN_IMAGES = ['combo1', 'combo2', 'combo3', 'combo4', 'combo5', 'combo6', 'combo7', 'combo8', 'patamuslo', 'alitas', 'pechugas', 'carne', 'hambcarne', 'hambpollo', 'milpollo', 'milcarne', 'pandulce', 'bebidas', 'snacks', 'golosinas', 'hielo', 'almacen'];
+const BUILTIN_IMAGES = ['combo1', 'combo2', 'combo3', 'combo4', 'combo5', 'combo6', 'combo7', 'combo8', 'patamuslo', 'alitas', 'pechugas', 'carne', 'hambcarne', 'hambpollo', 'milpollo', 'milcarne', 'pandulce', 'bebidas', 'snacks', 'golosinas', 'hielo', 'almacen', 'promopan'];
 
 import { PUSH_SCHEMA, publicKey, notifyAll, saveSub } from './push.js';
 
@@ -46,7 +46,7 @@ const SCHEMA = [
 const SEED_SETTINGS = {
   phone: '5492901612689', address: 'Puerto Español 1746, Ushuaia, Tierra del Fuego, Argentina', instagram: '',
   hours: [[600, 1320], [600, 1320], [600, 1320], [600, 1320], [600, 1320], [600, 1320], [600, 1320]],   // 0=Dom … 6=Sáb · minutos desde 00:00 · cierre > 1440 = pasada la medianoche
-  hoursConfirmed: false, status: 'auto', notice: '', offers: [{"title": "Promo fiestas: pan dulce + 2 kg de milanesas", "text": "Armá tu mesa de Navidad y Año Nuevo con pan dulce Delipan de 400 g y 2 kg de milanesas de pollo.", "price": 26500, "until": "2026-12-31", "image": "pandulce"}, {"title": "Hamburguesas: 1 kg de carne + 1 kg de pollo", "text": "Llevá 2 kg de hamburguesas a precio promo.", "price": 22500, "until": "2026-12-31", "image": "hambcarne"}], deliveryFee: 0, delivery: true, whatsappOrders: true,
+  hoursConfirmed: false, status: 'auto', notice: '', offers: [{"title": "Promo fiestas: pan dulce + 2 kg de milanesas", "text": "Armá tu mesa de Navidad y Año Nuevo con pan dulce Delipan de 400 g y 2 kg de milanesas de pollo.", "price": 26500, "until": "2026-12-31", "image": "promopan"}, {"title": "Hamburguesas: 1 kg de carne + 1 kg de pollo", "text": "Llevá 2 kg de hamburguesas a precio promo.", "price": 22500, "until": "2026-12-31", "image": "hambcarne"}], deliveryFee: 0, delivery: true, whatsappOrders: true,
   banners: [{"title": "Combos familiares", "text": "Más compras, menos pagás."}, {"title": "Envíos sin cargo", "text": "De 18 a 20 hs. Todos los medios de pago."}],
 };
 const SEED_PRODUCTS = [

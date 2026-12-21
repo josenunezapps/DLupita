@@ -4,7 +4,7 @@
   const API = window.TRAKTOR_API || '';
   const TOKEN_KEY = 'tadeo-admin-token';
   const CATS = ['Combos familiares', 'Pollo', 'Carne y hamburguesas', 'Milanesas', 'Fiestas', 'Kiosco y bebidas', 'Almacén'];
-  const BUILTIN = ["combo1", "combo2", "combo3", "combo4", "combo5", "combo6", "combo7", "combo8", "patamuslo", "alitas", "pechugas", "carne", "hambcarne", "hambpollo", "milpollo", "milcarne", "pandulce", "bebidas", "snacks", "golosinas", "hielo", "almacen"];
+  const BUILTIN = ["combo1", "combo2", "combo3", "combo4", "combo5", "combo6", "combo7", "combo8", "patamuslo", "alitas", "pechugas", "carne", "hambcarne", "hambpollo", "milpollo", "milcarne", "pandulce", "bebidas", "snacks", "golosinas", "hielo", "almacen", "promopan"];
   const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0], DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
   const money = n => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -170,7 +170,7 @@ ${o.notes ? `<div class="ta-muted">📝 ${esc(o.notes)}</div>` : ''}
     const cnt = n => n + (n === 1 ? ' pedido' : ' pedidos');
     const max = Math.max(1, ...s.days.map(d => d.total));
     const dn = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
-    return `<div class="ta-card"><div class="ta-row"><strong>Plata que entró por la página</strong><span class="ta-muted">Cuenta los pedidos entregados</span></div>
+    return `<div class="ta-card"><div class="ta-row"><strong>Ventas de la página (pedidos entregados)</strong><span class="ta-muted">Solo suma lo entregado</span></div>
 <div class="ta-grid" style="margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">${card('Hoy', s.today, cnt(s.today.n))}${card('Últimos 7 días', s.week, cnt(s.week.n))}${card('Este mes', s.month, cnt(s.month.n))}${card('Total acumulado', s.all, cnt(s.all.n))}</div>
 <div class="ta-row" style="margin-top:10px"><span class="ta-muted">Por cobrar (confirmados, sin entregar)</span><strong>${money(s.toCollect.total)} <span class="ta-muted" style="font-weight:400">· ${cnt(s.toCollect.n)}</span></strong></div>
 <div style="display:flex;gap:4px;align-items:flex-end;height:64px;margin-top:12px" role="img" aria-label="Ventas de los últimos 14 días">${s.days.map(d => `<div title="${d.day}: ${money(d.total)}" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%"><div style="width:100%;border-radius:4px 4px 0 0;background:var(--orange);opacity:${d.total ? 1 : .18};height:${Math.max(4, Math.round(d.total / max * 52))}px"></div><span class="ta-muted" style="font-size:10px;margin-top:2px">${dn[new Date(d.day + 'T12:00:00Z').getUTCDay()]}</span></div>`).join('')}</div>
@@ -183,9 +183,9 @@ ${o.notes ? `<div class="ta-muted">📝 ${esc(o.notes)}</div>` : ''}
     const empty = { pending: 'No hay pedidos pendientes. Cuando llegue uno suena un aviso.', delivered: 'Todavía no hay pedidos entregados.', cancelled: 'No hay pedidos cancelados.' }[view];
     const dlv = data.settings.delivery !== false;
     const swCard = `<div class="ta-card ta-sw"><div><strong>Envíos a domicilio</strong><div class="ta-muted">${dlv ? 'Activados: el cliente puede elegir envío o retiro.' : 'Desactivados: la tienda ofrece solo retiro en el local.'}</div></div><button type="button" class="${dlv ? 'on' : ''}" data-act="toggle-delivery" role="switch" aria-checked="${dlv}" aria-label="Envíos a domicilio" ${busy ? 'disabled' : ''}></button></div>`;
-    return `${swCard}${statsHtml()}<div class="ta-row" style="margin-bottom:10px"><div style="display:flex;gap:6px;flex-wrap:wrap">${tabBtn('pending', 'Activos', orders.pending.length)}${tabBtn('delivered', 'Entregados', done.length)}${tabBtn('cancelled', 'Cancelados', canc.length)}</div><button class="ta-btn out sm" data-act="reload-orders">Actualizar</button></div>
+    return `<div class="ta-row" style="margin-bottom:10px"><div style="display:flex;gap:6px;flex-wrap:wrap">${tabBtn('pending', 'Activos', orders.pending.length)}${tabBtn('delivered', 'Entregados', done.length)}${tabBtn('cancelled', 'Cancelados', canc.length)}</div><button class="ta-btn out sm" data-act="reload-orders">Actualizar</button></div>
 ${list.length ? list.map(orderCard).join('') : `<div class="ta-card ta-muted" style="text-align:center;padding:30px">${empty}</div>`}
-<p class="ta-muted">Los pedidos se borran solos a los 90 días; el total de ventas no.</p>`;
+<p class="ta-muted">Los pedidos se borran solos a los 90 días; el total de ventas no.</p>${swCard}${statsHtml()}`;
   }
 
   /* Productos */
