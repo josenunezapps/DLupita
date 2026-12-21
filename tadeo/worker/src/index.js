@@ -39,6 +39,7 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS sales (day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0)',
   'CREATE TABLE IF NOT EXISTS visits (at INTEGER NOT NULL, page TEXT NOT NULL, mine INTEGER NOT NULL DEFAULT 0, city TEXT, region TEXT, country TEXT, device TEXT, browser TEXT)',
   'CREATE INDEX IF NOT EXISTS visits_at ON visits (at)',
+  'CREATE TABLE IF NOT EXISTS club (phone TEXT PRIMARY KEY, stamps INTEGER NOT NULL DEFAULT 0)',
   ...PUSH_SCHEMA,
 ];
 
@@ -46,7 +47,7 @@ const SCHEMA = [
 const SEED_SETTINGS = {
   phone: '5492901612689', address: 'Puerto Español 1746, Ushuaia, Tierra del Fuego, Argentina', instagram: '',
   hours: [[600, 1320], [600, 1320], [600, 1320], [600, 1320], [600, 1320], [600, 1320], [600, 1320]],   // 0=Dom … 6=Sáb · minutos desde 00:00 · cierre > 1440 = pasada la medianoche
-  transfer: { alias: '', cbu: '', holder: '', bank: '' }, hoursConfirmed: false, status: 'auto', notice: '', offers: [{"title": "Promo fiestas: pan dulce + 2 kg de milanesas", "text": "Armá tu mesa de Navidad y Año Nuevo con pan dulce Delipan de 400 g y 2 kg de milanesas de pollo.", "price": 26500, "until": "2026-12-31", "image": "promopan"}, {"title": "Hamburguesas: 1 kg de carne + 1 kg de pollo", "text": "Llevá 2 kg de hamburguesas a precio promo.", "price": 22500, "until": "2026-12-31", "image": "hambcarne"}], deliveryFee: 0, delivery: true, whatsappOrders: true,
+  transfer: { alias: '', cbu: '', holder: '', bank: '' }, zones: [], coupons: [], club: { enabled: false, goal: 8, reward: '' }, hoursConfirmed: false, status: 'auto', notice: '', offers: [{"title": "Promo fiestas: pan dulce + 2 kg de milanesas", "text": "Armá tu mesa de Navidad y Año Nuevo con pan dulce Delipan de 400 g y 2 kg de milanesas de pollo.", "price": 26500, "until": "2026-12-31", "image": "promopan"}, {"title": "Hamburguesas: 1 kg de carne + 1 kg de pollo", "text": "Llevá 2 kg de hamburguesas a precio promo.", "price": 22500, "until": "2026-12-31", "image": "hambcarne"}], deliveryFee: 0, delivery: true, whatsappOrders: true,
   banners: [{"title": "Combos familiares", "text": "Más compras, menos pagás."}, {"title": "Envíos sin cargo", "text": "De 18 a 20 hs. Todos los medios de pago."}],
 };
 const SEED_PRODUCTS = [
@@ -106,7 +107,9 @@ function ensureReady(env) {
   // Crea las tablas y carga los datos de ejemplo una sola vez por instancia del Worker.
   return ready ??= (async () => {
     await env.DB.batch(SCHEMA.map(s => env.DB.prepare(s)));
-    try { await env.DB.prepare("ALTER TABLE orders ADD COLUMN pay TEXT NOT NULL DEFAULT 'efectivo'").run(); } catch (e) { /* la columna ya existe */ }
+    for (const col of ["pay TEXT NOT NULL DEFAULT 'efectivo'", "discount INTEGER NOT NULL DEFAULT 0", "coupon TEXT NOT NULL DEFAULT ''", "token TEXT NOT NULL DEFAULT ''", "zone TEXT NOT NULL DEFAULT ''", "stamped INTEGER NOT NULL DEFAULT 0"]) {
+      try { await env.DB.prepare('ALTER TABLE orders ADD COLUMN ' + col).run(); } catch (e) { /* la columna ya existe */ }
+    }
     // Libro de ventas: suma lo entregado por día y NO se borra con los pedidos viejos. Se arma una vez con lo ya entregado.
     if (!(await env.DB.prepare("SELECT 1 AS x FROM kv WHERE k = 'sales_bf'").first())) {
       await env.DB.batch([
@@ -124,6 +127,22 @@ function ensureReady(env) {
   })().catch(e => { ready = null; throw e; });
 }
 
+// Descuenta (sign -1) o devuelve (sign +1) stock de los productos que lo controlan; al llegar a 0 queda “sin stock”.
+async function stockStatements(env, items, sign) {
+  const out = [];
+  for (const it of items) {
+    if (!it || String(it.id).startsWith('offer-')) continue;
+    const row = await env.DB.prepare('SELECT data FROM products WHERE id = ?').bind(it.id).first();
+    if (!row) continue;
+    const d = JSON.parse(row.data);
+    if (d.stock === null || d.stock === undefined) continue;
+    const n = Math.max(0, d.stock + sign * it.qty);
+    out.push(env.DB.prepare('UPDATE products SET data = ? WHERE id = ?').bind(JSON.stringify({ ...d, stock: n, soldOut: n <= 0 ? true : (sign > 0 && d.stock <= 0 ? false : d.soldOut) }), it.id));
+  }
+  return out;
+}
+const clubKey = phone => String(phone || '').replace(/\D/g, '').slice(-10);
+
 async function requireOwner(req, env) {
   const t = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
   if (!/^[A-Za-z0-9]{20,64}$/.test(t)) fail(401, 'Iniciá sesión de nuevo.');
@@ -139,6 +158,7 @@ async function catalog(env, admin) {
     env.DB.prepare(`SELECT id, data, active FROM products ${admin ? '' : 'WHERE active = 1'} ORDER BY position, id`).all(),
     getSettings(env),
   ]);
+  if (!admin) { settings.coupons = []; }   // los códigos de cupón no se publican
   return { products: rows.results.map(r => ({ ...JSON.parse(r.data), id: r.id, active: !!r.active })), settings };
 }
 
@@ -150,7 +170,7 @@ function cleanProduct(p) {
   const category = CATEGORIES.includes(p.category) ? p.category : fail(400, 'Elegí una categoría.');
   const price = Math.round(Number(p.price));
   if (!Number.isSafeInteger(price) || price <= 0 || price > 100000000) fail(400, 'Revisá el precio.');
-  return { id, name, category, description: str(p.description, 300), price, image: String(p.image || 'combo1'), featured: !!p.featured, active: p.active !== false, soldOut: !!p.soldOut };
+  return { id, name, category, description: str(p.description, 300), price, image: String(p.image || 'combo1'), featured: !!p.featured, active: p.active !== false, soldOut: !!p.soldOut, stock: (p.stock === null || p.stock === undefined || p.stock === '') ? null : (Number.isSafeInteger(Math.round(Number(p.stock))) && Number(p.stock) >= 0 && Number(p.stock) <= 100000 ? Math.round(Number(p.stock)) : fail(400, 'Revisá la cantidad en stock.')) };
 }
 
 async function saveImage(env, id, image) {
@@ -206,6 +226,19 @@ function cleanSettings(s, cur) {
       if (cbu && cbu.length !== 22) fail(400, 'El CBU o CVU tiene que tener 22 números.');
       return { alias, cbu, holder: str(t.holder, 80), bank: str(t.bank, 60) };
     })(),
+    zones: (s.zones === undefined ? (cur.zones || []) : (Array.isArray(s.zones) ? s.zones : [])).slice(0, 12).map(z => {
+      const name = str(z?.name, 40); if (!name) return null;
+      const f = z?.fee === '' || z?.fee === null || z?.fee === undefined ? null : Math.round(Number(z.fee));
+      if (f !== null && (!Number.isSafeInteger(f) || f < 0 || f > 1000000)) fail(400, 'Revisá el costo de la zona “' + name + '”.');
+      return { name, fee: f };
+    }).filter(Boolean),
+    coupons: (s.coupons === undefined ? (cur.coupons || []) : (Array.isArray(s.coupons) ? s.coupons : [])).slice(0, 10).map(c => {
+      const code = str(c?.code, 20).toUpperCase().replace(/[^A-Z0-9_-]/g, ''); if (!code) return null;
+      const percent = Math.round(Number(c?.percent));
+      if (!(percent >= 1 && percent <= 90)) fail(400, 'El descuento del cupón ' + code + ' tiene que ser entre 1 y 90.');
+      return { code, percent };
+    }).filter(Boolean),
+    club: (() => { const c = s.club && typeof s.club === 'object' ? s.club : (cur.club || {}); const goal = Math.round(Number(c.goal ?? 8)); return { enabled: !!c.enabled, goal: goal >= 2 && goal <= 30 ? goal : 8, reward: str(c.reward, 100) }; })(),
     banners: banners.map(b => ({ title: str(b?.title, 40), text: str(b?.text, 120) })),
   };
 }
@@ -227,6 +260,27 @@ async function api(req, env, url, ctx) {
   await ensureReady(env);
 
   if (m === 'GET' && path === 'catalog') return json(req, await catalog(env, false));
+
+  if (m === 'GET' && path === 'coupon') {
+    const code = String(url.searchParams.get('code') || '').trim().toUpperCase();
+    const c = ((await getSettings(env)).coupons || []).find(c => c.code === code);
+    if (!c) fail(404, 'Ese cupón no existe o ya no está vigente.');
+    return json(req, { code: c.code, percent: c.percent });
+  }
+  if (m === 'GET' && path.startsWith('order/')) {
+    const id = Number(path.slice(6));
+    const o = await env.DB.prepare('SELECT status, eta, mode, total, delivery, token, pay FROM orders WHERE id = ?').bind(id).first();
+    if (!o || !o.token || o.token !== url.searchParams.get('t')) fail(404, 'No encontramos ese pedido.');
+    return json(req, { status: o.status, eta: o.eta, mode: o.mode, total: o.total, delivery: o.delivery, pay: o.pay });
+  }
+  if (m === 'GET' && path === 'club') {
+    const c = (await getSettings(env)).club || {};
+    if (!c.enabled) return json(req, { enabled: false });
+    const k = clubKey(url.searchParams.get('phone'));
+    if (k.length < 8) fail(400, 'Escribí tu número de WhatsApp.');
+    const row = await env.DB.prepare('SELECT stamps FROM club WHERE phone = ?').bind(k).first();
+    return json(req, { enabled: true, goal: c.goal, reward: c.reward, stamps: row ? row.stamps : 0 });
+  }
 
   if (m === 'GET' && path.startsWith('img/')) {
     const key = path.slice(4);
@@ -263,7 +317,8 @@ async function api(req, env, url, ctx) {
     if (mode === 'envio' && !address) fail(400, 'Escribí la dirección de entrega.');
     const wanted = (Array.isArray(o.items) ? o.items : []).slice(0, 40);
     if (!wanted.length) fail(400, 'El pedido está vacío.');
-    const { products, settings } = await catalog(env, false);
+    const { products } = await catalog(env, false);
+    const settings = await getSettings(env);
     const items = wanted.map(w => {
       const om = /^offer-(\d{1,2})$/.exec(String(w?.id || ''));
       if (om) {   // oferta del cartel: se valida contra las ofertas vigentes
@@ -277,18 +332,31 @@ async function api(req, env, url, ctx) {
       if (!p) fail(409, 'Un producto de tu pedido cambió o ya no está disponible. Revisá el carrito.');
       if (p.soldOut) fail(409, `“${p.name}” está sin stock por ahora. Sacalo del carrito para continuar.`);
       if (!(qty >= 1 && qty <= 50)) fail(400, 'Revisá las cantidades.');
+      if (p.stock != null && qty > p.stock) fail(409, p.stock > 0 ? `Quedan solo ${p.stock} de “${p.name}”. Bajá la cantidad.` : `“${p.name}” está sin stock por ahora. Sacalo del carrito para continuar.`);
       return { id: p.id, name: p.name, price: p.price, qty };
     });
     if (mode === 'envio' && settings.delivery === false) fail(400, 'Este local no hace envíos. Elegí retiro en el local.');
     const tr = settings.transfer || {}, pay = o.pay === 'transferencia' && (tr.alias || tr.cbu) ? 'transferencia' : 'efectivo';
-    const delivery = mode === 'envio' ? (Number.isSafeInteger(settings.deliveryFee) ? settings.deliveryFee : null) : 0;   // null = a confirmar
-    const total = items.reduce((a, x) => a + x.price * x.qty, 0) + (delivery || 0);
-    const res = await env.DB.prepare('INSERT INTO orders (created, name, phone, mode, address, notes, items, total, delivery, pay) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
-      .bind(now(), name, phone, mode, mode === 'envio' ? address : '', notes, JSON.stringify(items), total, delivery, pay).first();
+    const zones = settings.zones || [];
+    let zone = '', delivery;
+    if (mode === 'envio' && zones.length) {
+      const z = zones.find(z => z.name === str(o.zone, 40)); if (!z) fail(400, 'Elegí tu zona de entrega.');
+      zone = z.name; delivery = Number.isSafeInteger(z.fee) ? z.fee : null;   // null = a confirmar
+    } else delivery = mode === 'envio' ? (Number.isSafeInteger(settings.deliveryFee) ? settings.deliveryFee : null) : 0;
+    const sub = items.reduce((a, x) => a + x.price * x.qty, 0);
+    let coupon = '', discount = 0;
+    const code = String(o.coupon || '').trim().toUpperCase();
+    if (code) { const c = (settings.coupons || []).find(c => c.code === code); if (!c) fail(400, 'El cupón no es válido.'); coupon = c.code; discount = Math.floor(sub * c.percent / 100); }
+    const total = sub - discount + (delivery || 0);
+    const token = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
+    const res = await env.DB.prepare('INSERT INTO orders (created, name, phone, mode, address, notes, items, total, delivery, pay, discount, coupon, token, zone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
+      .bind(now(), name, phone, mode, mode === 'envio' ? address : '', notes, JSON.stringify(items), total, delivery, pay, discount, coupon, token, zone).first();
+    const sts = await stockStatements(env, items, -1);
+    if (sts.length) await env.DB.batch(sts);
     await env.DB.batch([env.DB.prepare('INSERT INTO attempts (ip, at) VALUES (?, ?)').bind(ip, now()), env.DB.prepare('DELETE FROM attempts WHERE at < ?').bind(since), env.DB.prepare('DELETE FROM orders WHERE created < ?').bind(now() - ORDER_DAYS * 86400000)]);
     const aviso = notifyAll(env, { title: `Nuevo pedido #${res.id}`, body: `${name} · ${mode === 'envio' ? 'Envío' : 'Retiro'} · ${pay === 'transferencia' ? 'Transferencia' : 'Efectivo'} · $${total.toLocaleString('es-AR')}${delivery === null ? ' + envío' : ''}`, url: './#admin', tag: 'pedido-' + res.id }).catch(e => console.error('push', e));
     ctx?.waitUntil?.(aviso);
-    return json(req, { id: res.id, total, delivery, pay, whatsapp: settings.whatsappOrders !== false, phone: settings.phone });
+    return json(req, { id: res.id, token, discount, coupon, zone, total, delivery, pay, whatsapp: settings.whatsappOrders !== false, phone: settings.phone });
   }
 
   if (m === 'POST' && path === 'login') {
@@ -354,6 +422,21 @@ async function api(req, env, url, ctx) {
     return json(req, await catalog(env, true));
   }
 
+  if (m === 'GET' && path === 'admin/club') {
+    const k = clubKey(url.searchParams.get('phone'));
+    if (k.length < 8) fail(400, 'Escribí el WhatsApp del cliente.');
+    const row = await env.DB.prepare('SELECT stamps FROM club WHERE phone = ?').bind(k).first();
+    return json(req, { stamps: row ? row.stamps : 0, goal: ((await getSettings(env)).club || {}).goal || 8 });
+  }
+  if (m === 'POST' && path === 'admin/club/redeem') {
+    const k = clubKey((await body(req)).phone);
+    const goal = ((await getSettings(env)).club || {}).goal || 8;
+    const row = await env.DB.prepare('SELECT stamps FROM club WHERE phone = ?').bind(k).first();
+    if (!row || row.stamps < goal) fail(409, 'Todavía no completó la tarjeta.');
+    await env.DB.prepare('UPDATE club SET stamps = stamps - ? WHERE phone = ?').bind(goal, k).run();
+    return json(req, { stamps: row.stamps - goal, goal });
+  }
+
   if (m === 'GET' && path === 'admin/orders') {
     await env.DB.prepare('DELETE FROM orders WHERE created < ?').bind(now() - ORDER_DAYS * 86400000).run();
     const row = r => ({ ...r, items: JSON.parse(r.items) });
@@ -368,17 +451,27 @@ async function api(req, env, url, ctx) {
     const id = Number(path.slice('admin/order/'.length));
     const { status, delivery, eta } = await body(req);
     if (!Number.isSafeInteger(id) || !['pendiente', 'confirmado', 'entregado', 'cancelado'].includes(status)) fail(400, 'Datos inválidos.');
-    const o = await env.DB.prepare('SELECT items, mode, delivery, status, total, done_at FROM orders WHERE id = ?').bind(id).first();
+    const o = await env.DB.prepare('SELECT items, mode, delivery, status, total, done_at, discount, phone, stamped FROM orders WHERE id = ?').bind(id).first();
     if (!o) fail(404, 'Pedido no encontrado.');
     const ledger = [];     // libro de ventas: lo entregado suma; si se revierte, resta
     if (o.status === 'entregado' && status !== 'entregado' && o.done_at) ledger.push(env.DB.prepare('UPDATE sales SET n = n - 1, total = total - ? WHERE day = ?').bind(o.total, dayOf(o.done_at)));
     if (status === 'entregado' && o.status !== 'entregado') ledger.push(env.DB.prepare('INSERT INTO sales (day, n, total) VALUES (?, 1, ?) ON CONFLICT(day) DO UPDATE SET n = n + 1, total = total + excluded.total').bind(dayOf(now()), o.total));
+    const its = JSON.parse(o.items);
+    if (status === 'cancelado' && o.status !== 'cancelado') ledger.push(...await stockStatements(env, its, +1));
+    if (o.status === 'cancelado' && status !== 'cancelado') ledger.push(...await stockStatements(env, its, -1));
+    const club = (await getSettings(env)).club || {};
+    if (status === 'entregado' && o.status !== 'entregado' && !o.stamped && club.enabled && clubKey(o.phone).length >= 8) {
+      ledger.push(env.DB.prepare('INSERT INTO club (phone, stamps) VALUES (?, 1) ON CONFLICT(phone) DO UPDATE SET stamps = stamps + 1').bind(clubKey(o.phone)), env.DB.prepare('UPDATE orders SET stamped = 1 WHERE id = ?').bind(id));
+    }
+    if (o.status === 'entregado' && status !== 'entregado' && o.stamped) {
+      ledger.push(env.DB.prepare('UPDATE club SET stamps = MAX(stamps - 1, 0) WHERE phone = ?').bind(clubKey(o.phone)), env.DB.prepare('UPDATE orders SET stamped = 0 WHERE id = ?').bind(id));
+    }
     if (status === 'confirmado') {
       let d = o.mode === 'envio' ? o.delivery : 0;
       if (o.mode === 'envio' && delivery !== undefined && delivery !== null && delivery !== '') {
         d = Math.round(Number(delivery)); if (!Number.isSafeInteger(d) || d < 0 || d > 1000000) fail(400, 'Revisá el costo de envío.');
       }
-      const total = JSON.parse(o.items).reduce((a, x) => a + x.price * x.qty, 0) + (d || 0);
+      const total = its.reduce((a, x) => a + x.price * x.qty, 0) - (o.discount || 0) + (d || 0);
       await env.DB.batch([...ledger, env.DB.prepare('UPDATE orders SET status = ?, delivery = ?, total = ?, eta = ?, confirmed_at = ?, done_at = NULL WHERE id = ?').bind(status, d, total, str(eta, 60), now(), id)]);
     } else {
       await env.DB.batch([...ledger, env.DB.prepare('UPDATE orders SET status = ?, done_at = ? WHERE id = ?').bind(status, status === 'pendiente' ? null : now(), id)]);

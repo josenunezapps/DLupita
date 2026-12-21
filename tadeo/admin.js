@@ -6,6 +6,9 @@
   const CATS = ['Combos familiares', 'Pollo', 'Carne y hamburguesas', 'Milanesas', 'Fiestas', 'Kiosco y bebidas', 'Almacén'];
   const BUILTIN = ["combo1", "combo2", "combo3", "combo4", "combo5", "combo6", "combo7", "combo8", "patamuslo", "alitas", "pechugas", "carne", "hambcarne", "hambpollo", "milpollo", "milcarne", "pandulce", "bebidas", "snacks", "golosinas", "hielo", "almacen", "promopan"];
   const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0], DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  const STORE_URL = 'https://tadeo.zenix.com.ar/';
+  const QR_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 33 33" class="segno"><path fill="#fff" d="M0 0h33v33h-33z"/><path class="qrline" stroke="#111" d="M2 2.5h7m1 0h1m1 0h1m4 0h6m1 0h7m-29 1h1m5 0h1m1 0h2m2 0h1m2 0h2m3 0h1m1 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m2 0h3m1 0h1m1 0h2m1 0h3m1 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m2 0h2m3 0h2m1 0h1m1 0h2m1 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m6 0h1m2 0h1m1 0h3m1 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m3 0h2m1 0h1m1 0h2m1 0h1m1 0h1m1 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-20 1h1m1 0h6m1 0h1m-18 1h1m4 0h3m1 0h2m1 0h2m3 0h1m2 0h1m5 0h2m-29 1h1m2 0h3m1 0h1m3 0h1m2 0h3m1 0h3m2 0h2m2 0h1m-28 1h1m1 0h1m1 0h3m4 0h1m1 0h1m2 0h1m4 0h3m1 0h1m-26 1h1m1 0h4m1 0h3m1 0h4m1 0h1m2 0h1m2 0h2m1 0h1m-25 1h1m1 0h1m2 0h1m1 0h1m10 0h4m4 0h1m-28 1h5m2 0h1m2 0h1m6 0h4m1 0h1m1 0h2m2 0h1m-27 1h2m1 0h4m2 0h4m2 0h1m4 0h2m-22 1h1m4 0h1m1 0h1m1 0h1m3 0h4m2 0h2m1 0h3m-26 1h2m1 0h3m6 0h4m3 0h2m3 0h2m1 0h1m-29 1h1m1 0h2m3 0h1m2 0h5m2 0h4m1 0h3m1 0h1m1 0h1m-29 1h5m1 0h1m2 0h1m2 0h4m3 0h1m5 0h2m1 0h1m-29 1h1m2 0h1m3 0h1m3 0h3m7 0h2m1 0h1m2 0h2m-29 1h1m1 0h6m2 0h1m1 0h1m2 0h1m1 0h2m1 0h5m1 0h3m-21 1h1m2 0h1m1 0h1m1 0h1m2 0h3m3 0h3m-27 1h7m1 0h1m1 0h6m2 0h3m1 0h1m1 0h1m-25 1h1m5 0h1m4 0h2m2 0h1m3 0h2m3 0h2m1 0h1m-28 1h1m1 0h3m1 0h1m3 0h1m2 0h2m1 0h9m3 0h1m-29 1h1m1 0h3m1 0h1m2 0h1m2 0h1m1 0h1m1 0h2m1 0h2m2 0h1m1 0h3m-28 1h1m1 0h3m1 0h1m2 0h1m1 0h1m5 0h1m1 0h6m1 0h2m-28 1h1m5 0h1m1 0h2m1 0h5m2 0h1m2 0h1m2 0h3m1 0h1m-29 1h7m2 0h1m1 0h3m2 0h2m1 0h1m1 0h2m1 0h1m1 0h1"/></svg>`;
+  let clubRes = '', clubPhone = '';
   const money = n => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const hhmm = m => { m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
@@ -142,7 +145,7 @@ ${msgHtml()}${body}</div>`;
     const env = o.mode === 'envio' ? `\nEnvío: ${o.delivery == null ? 'a confirmar' : money(o.delivery)}` : '\nRetiro en el local';
     const t = (data && data.settings && data.settings.transfer) || {};
     const tr = o.pay === 'transferencia' ? `\nPagás por transferencia:${t.alias ? '\nAlias: ' + t.alias : ''}${t.cbu ? '\nCBU/CVU: ' + t.cbu : ''}${t.holder ? '\nTitular: ' + t.holder : ''}${t.bank ? '\nBanco: ' + t.bank : ''}\nMandanos el comprobante por acá.` : '';
-    const txt = `Hola ${o.name}, ¡tu pedido #${o.id} de Tadeo Minimarket está confirmado!\n${lines}${env}\nTotal: ${money(o.total)}${o.eta ? '\nTiempo estimado: ' + o.eta : ''}${tr}\n¡Gracias!`;
+    const txt = `Hola ${o.name}, ¡tu pedido #${o.id} de Tadeo Minimarket está confirmado!\n${lines}${env}${o.discount ? '\nDescuento ' + o.coupon + ': −' + money(o.discount) : ''}\nTotal: ${money(o.total)}${o.eta ? '\nTiempo estimado: ' + o.eta : ''}${tr}\n¡Gracias!`;
     return `https://wa.me/${waPhone(o.phone)}?text=${encodeURIComponent(txt)}`;
   }
   function orderCard(o) {
@@ -160,9 +163,10 @@ ${env ? `<label>Costo de envío ($)<input name="delivery" type="number" min="0" 
     else actions = `<button class="ta-btn soft sm" data-act="order" data-status="pendiente" data-id="${o.id}">Volver a pendiente</button>`;
     return `<div class="ta-card"><div class="ta-row"><strong>#${o.id} · ${esc(o.name)}</strong><span class="ta-chip ${chip[0]}">${chip[1]}</span></div>
 <div class="ta-muted">${when}${o.done_at ? (o.status === 'entregado' ? ' · Entregado ' : ' · Cancelado ') + new Date(o.done_at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''} · ${env ? 'Envío' : 'Retiro en el local'} · <strong>${o.pay === 'transferencia' ? '🏦 Transferencia' : '💵 Efectivo'}</strong> · <a href="https://wa.me/${esc(o.phone)}" target="_blank" rel="noopener noreferrer">${esc(o.phone)}</a></div>
-${env ? `<div style="margin-top:6px">📍 ${esc(o.address)}</div>` : ''}
+${env ? `<div style="margin-top:6px">📍 ${esc(o.address)}${o.zone ? ' <span class="ta-muted">(Zona ' + esc(o.zone) + ')</span>' : ''}</div>` : ''}
 <ul class="ta-lines">${o.items.map(i => `<li>${i.qty} × ${esc(i.name)} <span class="ta-muted">${money(i.price * i.qty)}</span></li>`).join('')}</ul>
 ${o.notes ? `<div class="ta-muted">📝 ${esc(o.notes)}</div>` : ''}
+${o.discount ? `<div class="ta-muted">🏷 Cupón ${esc(o.coupon)}: −${money(o.discount)}</div>` : ''}
 <div class="ta-row" style="margin-top:8px"><strong>Total ${money(o.total)}${env && o.delivery == null ? ' <span class="ta-muted">+ envío a confirmar</span>' : ''}</strong><span class="ta-muted">${o.eta ? '⏱ ' + esc(o.eta) : ''}</span></div>
 <div style="margin-top:10px">${actions}</div></div>`;
   }
@@ -178,6 +182,26 @@ ${o.notes ? `<div class="ta-muted">📝 ${esc(o.notes)}</div>` : ''}
 <div style="display:flex;gap:4px;align-items:flex-end;height:64px;margin-top:12px" role="img" aria-label="Ventas de los últimos 14 días">${s.days.map(d => `<div title="${d.day}: ${money(d.total)}" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%"><div style="width:100%;border-radius:4px 4px 0 0;background:var(--orange);opacity:${d.total ? 1 : .18};height:${Math.max(4, Math.round(d.total / max * 52))}px"></div><span class="ta-muted" style="font-size:10px;margin-top:2px">${dn[new Date(d.day + 'T12:00:00Z').getUTCDay()]}</span></div>`).join('')}</div>
 <p class="ta-muted" style="margin-top:8px">Los totales se conservan aunque los pedidos viejos se borren a los 90 días. El envío a confirmar se suma cuando lo confirmás.</p></div>`;
   }
+  function weekOrders() { const from = Date.now() - 7 * 86400000; return orders.done.filter(o => o.status === 'entregado' && (o.done_at || 0) >= from); }
+  function reportData() {
+    const w = weekOrders(), total = w.reduce((a, o) => a + o.total, 0), top = {}, pay = { efectivo: 0, transferencia: 0 }, hours = {};
+    w.forEach(o => { pay[o.pay === 'transferencia' ? 'transferencia' : 'efectivo']++; const h = new Date(o.created).getHours(); hours[h] = (hours[h] || 0) + 1; o.items.forEach(i => { const t = top[i.name] || (top[i.name] = { qty: 0, sum: 0 }); t.qty += i.qty; t.sum += i.qty * (i.price || 0); }); });
+    const best = Object.entries(top).sort((x, y) => y[1].qty - x[1].qty).slice(0, 5), peak = Object.entries(hours).sort((x, y) => y[1] - x[1])[0];
+    return { n: w.length, total, avg: w.length ? Math.round(total / w.length) : 0, best, pay, peak };
+  }
+  function reportText() {
+    const r = reportData();
+    if (!r.n) return 'Resumen de la semana de Tadeo Minimarket: todavía no hay pedidos entregados en los últimos 7 días.';
+    return `Resumen de la semana · Tadeo Minimarket\nPedidos entregados: ${r.n}\nVentas: ${money(r.total)}\nTicket promedio: ${money(r.avg)}\nTransferencia: ${r.pay.transferencia} · Efectivo: ${r.pay.efectivo}${r.peak ? '\nHora más pedida: ' + r.peak[0] + ' hs' : ''}\nLo más pedido:\n${r.best.map(([n, t], i) => (i + 1) + '. ' + n + ' (' + t.qty + ')').join('\n')}`;
+  }
+  function reportHtml() {
+    const r = reportData();
+    return `<div class="ta-card"><div class="ta-row"><strong>Resumen de la semana</strong><span class="ta-muted">Últimos 7 días</span></div>
+${r.n ? `<div class="ta-grid" style="margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))"><div><div class="ta-muted">Pedidos</div><strong style="font-size:20px">${r.n}</strong></div><div><div class="ta-muted">Ventas</div><strong style="font-size:20px">${money(r.total)}</strong></div><div><div class="ta-muted">Ticket promedio</div><strong style="font-size:20px">${money(r.avg)}</strong></div></div>
+<div class="ta-muted" style="margin-top:10px">Lo más pedido</div><ol style="margin:4px 0 0;padding-left:20px">${r.best.map(([n, t]) => `<li>${esc(n)} <span class="ta-muted">× ${t.qty}</span></li>`).join('')}</ol>
+<div class="ta-muted" style="margin-top:8px">Transferencia: ${r.pay.transferencia} · Efectivo: ${r.pay.efectivo}${r.peak ? ' · Hora más pedida: ' + r.peak[0] + ' hs' : ''}</div>` : '<p class="ta-muted" style="margin:10px 0 0">Todavía no hay pedidos entregados en los últimos 7 días.</p>'}
+<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="ta-btn green sm" type="button" data-act="report-wa">Compartir por WhatsApp</button><button class="ta-btn soft sm" type="button" data-act="report-copy">Copiar resumen</button></div></div>`;
+  }
   function ordersView() {
     const done = orders.done.filter(o => o.status === 'entregado'), canc = orders.done.filter(o => o.status === 'cancelado');
     const list = view === 'pending' ? orders.pending : view === 'delivered' ? done : canc;
@@ -187,7 +211,7 @@ ${o.notes ? `<div class="ta-muted">📝 ${esc(o.notes)}</div>` : ''}
     const swCard = `<div class="ta-card ta-sw"><div><strong>Envíos a domicilio</strong><div class="ta-muted">${dlv ? 'Activados: el cliente puede elegir envío o retiro.' : 'Desactivados: la tienda ofrece solo retiro en el local.'}</div></div><button type="button" class="${dlv ? 'on' : ''}" data-act="toggle-delivery" role="switch" aria-checked="${dlv}" aria-label="Envíos a domicilio" ${busy ? 'disabled' : ''}></button></div>`;
     return `<div class="ta-row" style="margin-bottom:10px"><div style="display:flex;gap:6px;flex-wrap:wrap">${tabBtn('pending', 'Activos', orders.pending.length)}${tabBtn('delivered', 'Entregados', done.length)}${tabBtn('cancelled', 'Cancelados', canc.length)}</div><button class="ta-btn out sm" data-act="reload-orders">Actualizar</button></div>
 ${list.length ? list.map(orderCard).join('') : `<div class="ta-card ta-muted" style="text-align:center;padding:30px">${empty}</div>`}
-<p class="ta-muted">Los pedidos se borran solos a los 90 días; el total de ventas no.</p>${swCard}${statsHtml()}`;
+<p class="ta-muted">Los pedidos se borran solos a los 90 días; el total de ventas no.</p>${swCard}${reportHtml()}${statsHtml()}`;
   }
 
   /* Productos */
@@ -196,7 +220,7 @@ ${list.length ? list.map(orderCard).join('') : `<div class="ta-card ta-muted" st
     const q = search.trim().toLowerCase();
     const list = data.products.filter(p => !q || (p.name + ' ' + p.category).toLowerCase().includes(q));
     return `<div class="ta-row" style="margin-bottom:10px"><input id="psearch" type="search" placeholder="Buscar producto…" value="${esc(search)}" style="flex:1;margin:0;min-width:160px"><button class="ta-btn" data-act="new-product">+ Nuevo producto</button></div>
-${list.map(p => `<div class="ta-card"><div class="ta-prod ${p.active ? '' : 'paused'}"><img src="${esc(imgSrc(p.image))}" alt=""><div><strong>${esc(p.name)}</strong><div class="ta-muted">${esc(p.category)} · ${money(p.price)}</div><div>${p.featured ? '<span class="ta-chip pend">Destacado</span> ' : ''}${p.soldOut ? '<span class="ta-chip off">Sin stock</span> ' : ''}${p.active ? '' : '<span class="ta-chip off">Oculto</span>'}</div></div>
+${list.map(p => `<div class="ta-card"><div class="ta-prod ${p.active ? '' : 'paused'}"><img src="${esc(imgSrc(p.image))}" alt=""><div><strong>${esc(p.name)}</strong><div class="ta-muted">${esc(p.category)} · ${money(p.price)}${p.stock != null ? ' · Quedan ' + p.stock : ''}</div><div>${p.featured ? '<span class="ta-chip pend">Destacado</span> ' : ''}${p.soldOut ? '<span class="ta-chip off">Sin stock</span> ' : ''}${p.active ? '' : '<span class="ta-chip off">Oculto</span>'}</div></div>
 <div style="display:flex;flex-direction:column;gap:6px"><button class="ta-btn sm" data-act="edit" data-id="${esc(p.id)}">Editar</button><button class="ta-btn soft sm" data-act="stock" data-id="${esc(p.id)}">${p.soldOut ? 'Hay stock' : 'Sin stock'}</button><button class="ta-btn soft sm" data-act="toggle" data-id="${esc(p.id)}">${p.active ? 'Ocultar' : 'Mostrar'}</button></div></div></div>`).join('') || '<div class="ta-card ta-muted" style="text-align:center;padding:24px">No hay productos.</div>'}`;
   }
   function productForm(p) {
@@ -210,6 +234,8 @@ ${list.map(p => `<div class="ta-card"><div class="ta-prod ${p.active ? '' : 'pau
 ${String(p.image).startsWith('data:') || String(p.image).startsWith('/api/') ? `<button type="button" class="ta-photo on" aria-label="Foto actual"><img src="${esc(imgSrc(p.image))}" alt=""></button>` : ''}</div>
 <label>…o subí una foto propia<input id="photoFile" type="file" accept="image/*"></label>
 <div class="ta-check"><input id="f_feat" name="featured" type="checkbox" ${p.featured ? 'checked' : ''}><label for="f_feat" style="margin:0">Destacado (aparece en la portada, hasta 8)</label></div>
+<label>Cantidad en stock (dejalo vacío si no querés controlarlo)<input name="stock" type="number" min="0" step="1" inputmode="numeric" value="${p.stock ?? ''}"></label>
+<p class="ta-note" style="margin:0 0 6px">Si cargás una cantidad, baja sola con cada pedido y al llegar a 0 queda “Sin stock”. Si se cancela un pedido, se devuelve.</p>
 <div class="ta-check"><input id="f_so" name="soldOut" type="checkbox" ${p.soldOut ? 'checked' : ''}><label for="f_so" style="margin:0">Sin stock (se ve gris en la tienda y no se puede pedir)</label></div>
 <div class="ta-check"><input id="f_act" name="active" type="checkbox" ${p.active ? 'checked' : ''}><label for="f_act" style="margin:0">Visible en la tienda (destildalo para ocultar la tarjeta)</label></div>
 <div class="ta-row" style="margin-top:16px"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ta-btn" type="submit" ${busy ? 'disabled' : ''}>${busy ? 'Guardando…' : 'Guardar'}</button><button class="ta-btn soft" type="button" data-act="cancel-edit">Cancelar</button></div>
@@ -272,10 +298,28 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
 <label>CBU o CVU (22 números)<input name="tr_cbu" type="text" inputmode="numeric" maxlength="30" value="${esc((s.transfer || {}).cbu)}"></label>
 <label>Titular<input name="tr_holder" type="text" maxlength="80" value="${esc((s.transfer || {}).holder)}"></label>
 <label>Banco o billetera<input name="tr_bank" type="text" maxlength="60" value="${esc((s.transfer || {}).bank)}"></label></div>
+<div class="ta-card"><h2 class="ta-h" style="margin-top:0">Envío por zonas</h2>
+<p class="ta-note" style="margin:0 0 8px">Una zona por línea, con el precio después de los dos puntos. Ejemplo: <em>Centro: 1500</em>. Sin precio = “a confirmar”; con 0 = sin cargo. Si lo dejás vacío se usa el costo de envío único de abajo.</p>
+<textarea name="zones_txt" rows="5" placeholder="Centro: 1500&#10;Zona alta: 2500&#10;Andorra: 4000">${esc((s.zones || []).map(z => z.name + ': ' + (z.fee ?? '')).join('\n'))}</textarea></div>
+<div class="ta-card"><h2 class="ta-h" style="margin-top:0">Cupones de descuento</h2>
+<p class="ta-note" style="margin:0 0 8px">Un cupón por línea: el código y el porcentaje. Ejemplo: <em>FIESTAS10 10</em>. El descuento se aplica a los productos (no al envío). Borrá la línea para quitar el cupón.</p>
+<textarea name="coupons_txt" rows="3" placeholder="BIENVENIDO 10&#10;FIESTAS 15">${esc((s.coupons || []).map(c => c.code + ' ' + c.percent).join('\n'))}</textarea></div>
+<div class="ta-card"><h2 class="ta-h" style="margin-top:0">Club de sellos</h2>
+<div class="ta-check"><input id="club_en" type="checkbox" name="club_en" ${(s.club || {}).enabled ? 'checked' : ''}><label for="club_en" style="margin:0">Activar tarjeta de sellos (1 sello por pedido entregado)</label></div>
+<label>Sellos para ganar el premio<input name="club_goal" type="number" min="2" max="30" inputmode="numeric" value="${(s.club || {}).goal || 8}"></label>
+<label>Premio<input name="club_reward" type="text" maxlength="100" placeholder="Ej: una gaseosa de 1,5 L de regalo" value="${esc((s.club || {}).reward)}"></label></div>
 <div class="ta-card"><h2 class="ta-h" style="margin-top:0">Pedidos</h2>
 <label>Costo de envío ($) — dejalo vacío para confirmarlo en cada pedido<input name="deliveryFee" type="number" min="0" step="50" inputmode="numeric" value="${s.deliveryFee ?? ''}"></label>
 <div class="ta-check"><input id="wao" type="checkbox" name="whatsappOrders" ${s.whatsappOrders !== false ? 'checked' : ''}><label for="wao" style="margin:0">Ofrecer al cliente avisar el pedido también por WhatsApp</label></div></div>
 <div class="ta-save"><button class="ta-btn" type="submit" ${busy ? 'disabled' : ''}>${busy ? 'Guardando…' : 'Guardar configuración'}</button></div></form>
+<div class="ta-card"><h2 class="ta-h" style="margin-top:0">Consultar sellos de un cliente</h2>
+<label>WhatsApp del cliente<input id="clubPh" type="tel" inputmode="tel" maxlength="20" placeholder="Ej: 2901 123456" value="${esc(clubPhone)}"></label>
+<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="ta-btn soft" type="button" data-act="club-look">Ver sellos</button><button class="ta-btn green" type="button" data-act="club-redeem">Canjear premio</button></div>
+${clubRes ? `<p style="margin:10px 0 0"><strong>${esc(clubRes)}</strong></p>` : ''}</div>
+<div class="ta-card"><h2 class="ta-h" style="margin-top:0">Compartir la tienda</h2>
+<p class="ta-note" style="margin:0 0 8px">Imprimí el código QR y pegalo en el mostrador, en las bolsas o en el vidrio: el cliente lo escanea y pide.</p>
+<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div style="width:150px;height:150px;flex:none;background:#fff;border-radius:10px;padding:4px">${QR_SVG}</div>
+<div style="flex:1;min-width:180px"><div class="ta-muted" style="word-break:break-all">${STORE_URL}</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="ta-btn sm" type="button" data-act="share-copy">Copiar enlace</button><a class="ta-btn green sm" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent('Mirá la tienda de Tadeo Minimarket y pedí por WhatsApp: ' + STORE_URL)}">Mandar por WhatsApp</a><button class="ta-btn soft sm" type="button" data-act="qr-download">Descargar QR</button><button class="ta-btn soft sm" type="button" data-act="qr-print">Imprimir cartel</button></div></div></div></div>
 <form class="ta-card" data-form="password"><h2 class="ta-h" style="margin-top:0">Cambiar contraseña</h2>
 <label>Contraseña actual<input name="current" type="password" autocomplete="current-password" required></label>
 <label>Nueva contraseña (mínimo 8 caracteres)<input name="next" type="password" autocomplete="new-password" minlength="8" required></label>
@@ -338,7 +382,7 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
       return save(async () => { await call('admin/order/' + id, 'PUT', { status: 'confirmado', delivery: fd.get('delivery'), eta: fd.get('eta') }); confirming = null; orders = await call('admin/orders'); }, 'Pedido confirmado. Tocá “Avisar por WhatsApp” para escribirle al cliente.');
     }
     if (kind === 'product') {
-      const p = { ...editing, name: fd.get('name'), category: fd.get('category'), price: fd.get('price'), description: fd.get('description'), featured: fd.has('featured'), active: fd.has('active'), soldOut: fd.has('soldOut') };
+      const p = { ...editing, name: fd.get('name'), category: fd.get('category'), price: fd.get('price'), description: fd.get('description'), featured: fd.has('featured'), active: fd.has('active'), soldOut: fd.has('soldOut'), stock: fd.get('stock') };
       return save(async () => { data = await call('admin/product', 'PUT', { product: p }); editing = null; }, 'Producto guardado.');
     }
     if (kind === 'hours') {
@@ -359,7 +403,7 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
       return save(() => settingsCall({ banners: [{ title: fd.get('t0'), text: fd.get('p0') }, { title: fd.get('t1'), text: fd.get('p1') }] }), 'Promociones guardadas.');
     }
     if (kind === 'config') {
-      return save(() => settingsCall({ phone: fd.get('phone'), address: fd.get('address'), instagram: fd.get('instagram'), deliveryFee: fd.get('deliveryFee'), whatsappOrders: fd.has('whatsappOrders'), transfer: { alias: fd.get('tr_alias'), cbu: fd.get('tr_cbu'), holder: fd.get('tr_holder'), bank: fd.get('tr_bank') } }), 'Configuración guardada.');
+      return save(() => settingsCall({ phone: fd.get('phone'), address: fd.get('address'), instagram: fd.get('instagram'), deliveryFee: fd.get('deliveryFee'), whatsappOrders: fd.has('whatsappOrders'), zones: String(fd.get('zones_txt') || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const i = l.lastIndexOf(':'); return i < 0 ? { name: l, fee: null } : { name: l.slice(0, i).trim(), fee: l.slice(i + 1).replace(/[^0-9]/g, '') === '' ? null : Number(l.slice(i + 1).replace(/[^0-9]/g, '')) }; }), coupons: String(fd.get('coupons_txt') || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = /^([A-Za-z0-9_-]+)\s*[: ]\s*(\d{1,2})\s*%?$/.exec(l); if (!m) throw Error('Revisá el cupón “' + l + '”. Tiene que ser el código y el porcentaje, por ejemplo FIESTAS10 10.'); return { code: m[1], percent: Number(m[2]) }; }), club: { enabled: fd.has('club_en'), goal: fd.get('club_goal'), reward: fd.get('club_reward') }, transfer: { alias: fd.get('tr_alias'), cbu: fd.get('tr_cbu'), holder: fd.get('tr_holder'), bank: fd.get('tr_bank') } }), 'Configuración guardada.');
     }
     if (kind === 'password') {
       return save(async () => { await call('admin/password', 'POST', { current: fd.get('current'), next: fd.get('next') }); }, 'Contraseña cambiada.');
@@ -379,7 +423,7 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
   // conserva lo escrito en el formulario de producto/horario al re-dibujar
   function syncForm() {
     const f = root.querySelector('form[data-form=product]');
-    if (f && editing) { const fd = new FormData(f); Object.assign(editing, { name: fd.get('name'), category: fd.get('category'), price: fd.get('price'), description: fd.get('description'), featured: fd.has('featured'), active: fd.has('active'), soldOut: fd.has('soldOut') }); }
+    if (f && editing) { const fd = new FormData(f); Object.assign(editing, { name: fd.get('name'), category: fd.get('category'), price: fd.get('price'), description: fd.get('description'), featured: fd.has('featured'), active: fd.has('active'), soldOut: fd.has('soldOut'), stock: fd.get('stock') }); }
   }
   function shrink(file) {
     return new Promise((resolve, reject) => {
@@ -402,6 +446,18 @@ ${offerDraft.length < 6 ? '<button class="ta-btn soft" type="button" data-act="o
     const v = e.target.closest('[data-view]'); if (v) { view = v.dataset.view; render(); return; }
     const b = e.target.closest('[data-act]'); if (!b) return;
     const act = b.dataset.act, id = b.dataset.id;
+    if (act === 'share-copy') { try { await navigator.clipboard.writeText(STORE_URL); notify('Enlace copiado.'); } catch (x) { notify(STORE_URL); } render(); return; }
+    if (act === 'qr-download') { const blob = new Blob([QR_SVG.replace('<svg ', '<svg width="600" height="600" ')], { type: 'image/svg+xml' }), u = URL.createObjectURL(blob), l = document.createElement('a'); l.href = u; l.download = 'Tadeo-QR-tienda.svg'; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000); return; }
+    if (act === 'qr-print') { const w = window.open('', '_blank'); if (!w) { notify('El navegador bloqueó la ventana. Permitila e intentá de nuevo.', true); render(); return; } w.document.write('<!doctype html><title>Cartel QR</title><body style="font-family:Arial,sans-serif;text-align:center;margin:0;padding:40px"><h1 style="font-size:54px;margin:0 0 6px">Tadeo Minimarket</h1><p style="font-size:26px;margin:0 0 24px">Escaneá y pedí desde tu celular</p><div style="width:420px;height:420px;margin:0 auto">' + QR_SVG + '</div><p style="font-size:20px;margin-top:20px">' + STORE_URL.replace(/^https:\/\//, '') + '</p><script>onload=function(){print()}<\/script>'); w.document.close(); return; }
+    if (act === 'club-look' || act === 'club-redeem') {
+      clubPhone = (root.querySelector('#clubPh') || {}).value || '';
+      try {
+        if (act === 'club-look') { const r = await call('admin/club?phone=' + encodeURIComponent(clubPhone)); clubRes = r.stamps + ' de ' + r.goal + ' sellos' + (r.stamps >= r.goal ? ' · ¡Premio disponible!' : ''); }
+        else { const r = await call('admin/club/redeem', 'POST', { phone: clubPhone }); clubRes = 'Premio canjeado. Le quedan ' + r.stamps + ' sellos.'; }
+      } catch (x) { clubRes = x.message; }
+      render(); return;
+    }
+    if (act === 'report-wa' || act === 'report-copy') { const t = reportText(); if (act === 'report-copy') { try { await navigator.clipboard.writeText(t); notify('Resumen copiado.'); } catch (x) { notify(t); } render(); } else window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener'); return; }
     if (act === 'close') { return; }                       // el enlace cambia el hash y el tablero se cierra solo
     if (act === 'logout') { try { await call('logout', 'POST', {}); } catch (x) {} setToken(null); data = null; notify(''); render(); return; }
     if (act === 'reload-orders') { try { orders = await call('admin/orders'); checkNew(); } catch (x) { notify(x.message, true); } render(); return; }
