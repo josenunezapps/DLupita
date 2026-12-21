@@ -61,7 +61,7 @@
 .ta-photo{border:2px solid transparent;border-radius:10px;padding:0;background:none;cursor:pointer;overflow:hidden;aspect-ratio:1}.ta-photo img{width:100%;height:100%;object-fit:cover;display:block}.ta-photo.on{border-color:var(--orange)}
 .ta-lines{margin:8px 0;padding:0;list-style:none;font-size:14px}.ta-lines li{padding:2px 0}
 .ta-login{max-width:380px;margin:12vh auto 0}.ta-login h1{font-size:26px;margin-bottom:6px}
-.ta-day{display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.ta-day .ta-times{display:flex;gap:8px;align-items:center}.ta-day input[type=time]{margin:0}
+.ta-day{display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.ta-day .ta-times{display:flex;gap:8px;align-items:center}.ta-day input[type=time]{margin:0;min-width:0;width:100%;padding-left:8px;padding-right:6px}.ta-day .ta-times>input{flex:1 1 0;min-width:0}.ta-day{grid-template-columns:96px minmax(0,1fr)}@media(max-width:420px){.ta-day input[type=time]{font-size:14px;padding:0 4px}.ta-day input[type=time]::-webkit-calendar-picker-indicator{display:none}}
 .ta-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.ta-seg label{margin:0;border:1px solid var(--line);border-radius:10px;padding:12px 6px;text-align:center;cursor:pointer;background:var(--tcard);font-size:13px}.ta-seg label:has(input:checked){border-color:var(--orange);background:#e8092c14;color:var(--orange)}.ta-seg input{position:absolute;opacity:0;width:1px;height:1px}
 .ta-save{position:sticky;bottom:0;padding:10px 0;background:linear-gradient(transparent,var(--paper) 30%)}
 `;
@@ -131,11 +131,17 @@ ${msgHtml()}${body}</div>`;
   }
 
   /* Pedidos */
+  function waPhone(raw) {
+    let d = String(raw || '').replace(/\D/g, '').replace(/^0+/, '');
+    if (d.startsWith('54')) return d;
+    if (d.length === 12) for (const n of [2, 3, 4]) if (d.slice(n, n + 2) === '15') { d = d.slice(0, n) + d.slice(n + 2); break; }
+    return d.length === 10 ? '549' + d : d;
+  }
   function waConfirm(o) {
     const lines = o.items.map(i => `• ${i.qty} × ${i.name}`).join('\n');
     const env = o.mode === 'envio' ? `\nEnvío: ${o.delivery == null ? 'a confirmar' : money(o.delivery)}` : '\nRetiro en el local';
     const txt = `Hola ${o.name}, ¡tu pedido #${o.id} de Tadeo Minimarket está confirmado!\n${lines}${env}\nTotal: ${money(o.total)}${o.eta ? '\nTiempo estimado: ' + o.eta : ''}\n¡Gracias!`;
-    return `https://wa.me/${o.phone}?text=${encodeURIComponent(txt)}`;
+    return `https://wa.me/${waPhone(o.phone)}?text=${encodeURIComponent(txt)}`;
   }
   function orderCard(o) {
     const when = new Date(o.created).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
