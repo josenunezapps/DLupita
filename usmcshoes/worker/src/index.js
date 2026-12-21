@@ -67,7 +67,7 @@ async function limit(env, req, prefix, max, msg) {
   return () => env.DB.batch([env.DB.prepare('INSERT INTO usmc_attempts (ip, at) VALUES (?, ?)').bind(ip, now()), env.DB.prepare('DELETE FROM usmc_attempts WHERE at < ?').bind(since)]);
 }
 
-const DEFAULT_SETTINGS = { name: 'Usmcshoes', wa: '', address: '', hours: '', shipping: 0, freeFrom: 0, alias: '', payNote: '', holder: '', cbu: '', bank: '' };
+const DEFAULT_SETTINGS = { name: 'Usmcshoes', wa: '', address: '', hours: '', ig: 'zapatos_usmc_', shipping: 0, freeFrom: 0, alias: '', payNote: '', holder: '', cbu: '', bank: '' };
 async function getSettings(env) {
   const r = await env.DB.prepare('SELECT data FROM usmc_settings WHERE id = 1').first();
   return { ...DEFAULT_SETTINGS, ...(r ? JSON.parse(r.data) : {}) };
@@ -214,7 +214,7 @@ async function api(req, env, url) {
       else fail(400, 'Foto inválida.');
     }
     const data = {
-      name, cat, desc: str(p.desc, 100), price: int(p.price, 0, 100000000, 'Revisá el precio.'), oldPrice: int(p.oldPrice || 0, 0, 100000000, 'Revisá el precio anterior.'),
+      name, cat, desc: str(p.desc, 400), price: int(p.price, 0, 100000000, 'Revisá el precio.'), oldPrice: int(p.oldPrice || 0, 0, 100000000, 'Revisá el precio anterior.'),
       tag: ['', 'Nuevo', 'Destacado', 'Oferta'].includes(p.tag) ? p.tag : '', featured: !!p.featured, stock: cleanStock(p.stock), imgs, demoSizes: !!p.demoSizes,
     };
     const position = oldRow ? oldRow.position : ((await env.DB.prepare('SELECT COALESCE(MIN(position), 1) - 1 AS p FROM usmc_products').first()).p);
@@ -270,7 +270,7 @@ async function api(req, env, url) {
   if (m === 'PUT' && path === 'admin/settings') {
     const s = (await body(req)).settings || {};
     const next = {
-      name: str(s.name, 40) || 'Usmcshoes', wa: str(s.wa, 25), address: str(s.address, 80), hours: str(s.hours, 80),
+      name: str(s.name, 40) || 'Usmcshoes', wa: str(s.wa, 25), address: str(s.address, 80), hours: str(s.hours, 80), ig: str(s.ig, 40).replace(/[^A-Za-z0-9._]/g, ''),
       shipping: int(s.shipping || 0, 0, 10000000, 'Revisá el costo de envío.'), freeFrom: int(s.freeFrom || 0, 0, 100000000, 'Revisá el envío gratis.'),
       alias: str(s.alias, 40), payNote: str(s.payNote, 90), holder: str(s.holder, 60), bank: str(s.bank, 40), cbu: str(s.cbu, 22).replace(/\D/g, ''),
     };
