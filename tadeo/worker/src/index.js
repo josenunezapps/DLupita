@@ -47,7 +47,7 @@ const SCHEMA = [
 const SEED_SETTINGS = {
   phone: '5492901612689', address: 'Puerto Español 1746, Ushuaia, Tierra del Fuego, Argentina', instagram: '',
   hours: [[600, 1320], [600, 1320], [600, 1320], [600, 1320], [600, 1320], [600, 1320], [600, 1320]],   // 0=Dom … 6=Sáb · minutos desde 00:00 · cierre > 1440 = pasada la medianoche
-  transfer: { alias: '', cbu: '', holder: '', bank: '' }, zones: [], coupons: [], club: { enabled: false, goal: 8, reward: '' }, hoursConfirmed: false, status: 'auto', notice: '', offers: [{"title": "Promo fiestas: pan dulce + 2 kg de milanesas", "text": "Armá tu mesa de Navidad y Año Nuevo con pan dulce Delipan de 400 g y 2 kg de milanesas de pollo.", "price": 26500, "until": "2026-12-31", "image": "promopan"}, {"title": "Hamburguesas: 1 kg de carne + 1 kg de pollo", "text": "Llevá 2 kg de hamburguesas a precio promo.", "price": 22500, "until": "2026-12-31", "image": "hambcarne"}], deliveryFee: 0, delivery: true, whatsappOrders: true,
+  transfer: { alias: '', cbu: '', holder: '', bank: '' }, zones: [], freeShip: false, coupons: [], club: { enabled: false, goal: 8, reward: '' }, hoursConfirmed: false, status: 'auto', notice: '', offers: [{"title": "Promo fiestas: pan dulce + 2 kg de milanesas", "text": "Armá tu mesa de Navidad y Año Nuevo con pan dulce Delipan de 400 g y 2 kg de milanesas de pollo.", "price": 26500, "until": "2026-12-31", "image": "promopan"}, {"title": "Hamburguesas: 1 kg de carne + 1 kg de pollo", "text": "Llevá 2 kg de hamburguesas a precio promo.", "price": 22500, "until": "2026-12-31", "image": "hambcarne"}], deliveryFee: 0, delivery: true, whatsappOrders: true,
   banners: [{"title": "Combos familiares", "text": "Más compras, menos pagás."}, {"title": "Envíos sin cargo", "text": "De 18 a 20 hs. Todos los medios de pago."}],
 };
 const SEED_PRODUCTS = [
@@ -226,6 +226,7 @@ function cleanSettings(s, cur) {
       if (cbu && cbu.length !== 22) fail(400, 'El CBU o CVU tiene que tener 22 números.');
       return { alias, cbu, holder: str(t.holder, 80), bank: str(t.bank, 60) };
     })(),
+    freeShip: s.freeShip === undefined ? !!cur.freeShip : !!s.freeShip,
     zones: (s.zones === undefined ? (cur.zones || []) : (Array.isArray(s.zones) ? s.zones : [])).slice(0, 12).map(z => {
       const name = str(z?.name, 40); if (!name) return null;
       const f = z?.fee === '' || z?.fee === null || z?.fee === undefined ? null : Math.round(Number(z.fee));
@@ -337,12 +338,12 @@ async function api(req, env, url, ctx) {
     });
     if (mode === 'envio' && settings.delivery === false) fail(400, 'Este local no hace envíos. Elegí retiro en el local.');
     const tr = settings.transfer || {}, pay = o.pay === 'transferencia' && (tr.alias || tr.cbu) ? 'transferencia' : 'efectivo';
-    const zones = settings.zones || [];
+    const zones = settings.freeShip ? [] : (settings.zones || []);
     let zone = '', delivery;
     if (mode === 'envio' && zones.length) {
       const z = zones.find(z => z.name === str(o.zone, 40)); if (!z) fail(400, 'Elegí tu zona de entrega.');
       zone = z.name; delivery = Number.isSafeInteger(z.fee) ? z.fee : null;   // null = a confirmar
-    } else delivery = mode === 'envio' ? (Number.isSafeInteger(settings.deliveryFee) ? settings.deliveryFee : null) : 0;
+    } else delivery = mode === 'envio' ? (settings.freeShip ? 0 : Number.isSafeInteger(settings.deliveryFee) ? settings.deliveryFee : null) : 0;
     const sub = items.reduce((a, x) => a + x.price * x.qty, 0);
     let coupon = '', discount = 0;
     const code = String(o.coupon || '').trim().toUpperCase();

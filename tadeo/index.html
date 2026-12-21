@@ -143,7 +143,7 @@ if(o.image){const im=el('img','offer-img');im.src=o.image.startsWith('/api/')?AP
 const f=el('div','offer-foot'),l=el('div');if(o.price)l.append(el('strong','offer-price',money(o.price)));
 if(o.until){const [y,m,dd]=o.until.split('-');l.append(el('div','offer-left',diff===0?'¡Vence hoy!':diff===1?'Vence mañana':'Hasta el '+dd+'/'+m))}
 f.append(l);const w=el('button','btn','Lo quiero');w.type='button';w.dataset.add='offer-'+SET.offers.indexOf(o);w.setAttribute('aria-label','Agregar la oferta '+o.title+' al pedido');f.append(w);a.append(f);g.append(a)})}
-function applySettings(){syncPay();syncZones();syncClub();{const l=document.getElementById('envioLbl');if(l)l.textContent=(SET.zones||[]).length?'Envío a domicilio':SET.deliveryFee===0?'Envío sin cargo':'Envío'}paintHours();renderOffers();{const dl=SET.delivery!==false,e=document.querySelector('input[name=mode][value=envio]');if(e){e.closest('label').style.display=dl?'':'none';if(!dl){document.querySelector('input[name=mode][value=retiro]').checked=true;syncMode()}}}
+function applySettings(){syncPay();syncZones();syncClub();{const l=document.getElementById('envioLbl');if(l)l.textContent=ZS().length?'Envío a domicilio':(SET.freeShip||SET.deliveryFee===0)?'Envío sin cargo':'Envío'}paintHours();renderOffers();{const dl=SET.delivery!==false,e=document.querySelector('input[name=mode][value=envio]');if(e){e.closest('label').style.display=dl?'':'none';if(!dl){document.querySelector('input[name=mode][value=retiro]').checked=true;syncMode()}}}
 const nb=$('#noticeBar');nb.hidden=!SET.notice;nb.textContent=SET.notice||'';
 $('#bn0t').textContent=SET.banners[0].title;$('#bn0p').textContent=SET.banners[0].text;$('#bn1t').textContent=SET.banners[1].title;$('#bn1p').textContent=SET.banners[1].text;
 document.querySelectorAll('a[href*="wa.me/"]').forEach(a=>{a.href=a.href.replace(/wa\.me\/\d+/,'wa.me/'+SET.phone)});$('#waLink').textContent=phoneLabel(SET.phone);
@@ -174,10 +174,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-copy]');if
 /* ---- zonas de envío, cupón, repetir pedido, seguimiento, club y compartir ---- */
 var coupon=null;
 function couponDisc(sb){return coupon?Math.floor(sb*coupon.percent/100):0}
-function zoneObj(){const z=SET.zones||[];if(mode()!=='envio'||!z.length)return null;const v=$('#ozone').value;return z.find(x=>x.name===v)||null}
-function feeInfo(){if(mode()!=='envio')return{known:true,fee:0};const zs=SET.zones||[];if(zs.length){const z=zoneObj();if(!z)return{known:false,fee:0,pick:true};return Number.isSafeInteger(z.fee)?{known:true,fee:z.fee}:{known:false,fee:0}}return Number.isSafeInteger(SET.deliveryFee)?{known:true,fee:SET.deliveryFee}:{known:false,fee:0}}
-function envioTxt(fi){if(fi.pick)return'Elegí tu zona para ver el costo del envío';if(fi.known)return fi.fee===0?((SET.zones||[]).length?'Envío sin cargo':'Envío sin cargo (de 18 a 20 hs)'):'Incluye envío: '+money(fi.fee);return'Envío: a confirmar con el local'}
-function syncZones(){const zs=SET.zones||[],w=$('#zoneWrap'),sel=$('#ozone');if(!w)return;w.hidden=!zs.length;const k=JSON.stringify(zs);if(sel.dataset.k===k)return;sel.dataset.k=k;const keep=sel.value;sel.innerHTML='<option value="">Elegí tu zona</option>'+zs.map(z=>`<option value="${esc(z.name)}">${esc(z.name)} — ${Number.isSafeInteger(z.fee)?(z.fee===0?'sin cargo':money(z.fee)):'a confirmar'}</option>`).join('');if(zs.some(z=>z.name===keep))sel.value=keep;updateCart()}
+function ZS(){return SET.freeShip?[]:(SET.zones||[])}
+function zoneObj(){const z=ZS();if(mode()!=='envio'||!z.length)return null;const v=$('#ozone').value;return z.find(x=>x.name===v)||null}
+function feeInfo(){if(mode()!=='envio')return{known:true,fee:0};const zs=ZS();if(zs.length){const z=zoneObj();if(!z)return{known:false,fee:0,pick:true};return Number.isSafeInteger(z.fee)?{known:true,fee:z.fee}:{known:false,fee:0}}if(SET.freeShip)return{known:true,fee:0};return Number.isSafeInteger(SET.deliveryFee)?{known:true,fee:SET.deliveryFee}:{known:false,fee:0}}
+function envioTxt(fi){if(fi.pick)return'Elegí tu zona para ver el costo del envío';if(fi.known)return fi.fee===0?(ZS().length?'Envío sin cargo':'Envío sin cargo (de 18 a 20 hs)'):'Incluye envío: '+money(fi.fee);return'Envío: a confirmar con el local'}
+function syncZones(){const zs=ZS(),w=$('#zoneWrap'),sel=$('#ozone');if(!w)return;w.hidden=!zs.length;const k=JSON.stringify(zs);if(sel.dataset.k===k)return;sel.dataset.k=k;const keep=sel.value;sel.innerHTML='<option value="">Elegí tu zona</option>'+zs.map(z=>`<option value="${esc(z.name)}">${esc(z.name)} — ${Number.isSafeInteger(z.fee)?(z.fee===0?'sin cargo':money(z.fee)):'a confirmar'}</option>`).join('');if(zs.some(z=>z.name===keep))sel.value=keep;updateCart()}
 $('#ozone').addEventListener('change',updateCart);
 document.querySelectorAll('input[name=mode]').forEach(i=>i.addEventListener('change',updateCart));
 $('#couponBtn').addEventListener('click',async()=>{const c=$('#ocoupon').value.trim().toUpperCase(),m=$('#couponMsg');if(!c)return;if(!remote){m.className='hint bad';m.textContent='Los cupones no están disponibles ahora.';return}try{const r=await fetch(API+'/api/coupon?code='+encodeURIComponent(c)),j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'Cupón inválido.');coupon={code:j.code,percent:j.percent};m.className='hint ok';m.textContent='¡Cupón aplicado! '+j.percent+'% de descuento en los productos.';updateCart()}catch(e){coupon=null;m.className='hint bad';m.textContent=e.message;updateCart()}});
@@ -206,7 +207,7 @@ $('#orderDone').addEventListener('click',e=>{if(e.target.closest('#doneClose'))c
 $('#send').onclick=async()=>{if(!count())return;$('#orderErr').hidden=true;
 if(!$('#oname').value.trim())return orderError('Escribí tu nombre para armar el pedido.',$('#oname'));
 if($('#ophone').value.replace(/\D/g,'').length<8)return orderError('Escribí tu número de WhatsApp para que el local te confirme.',$('#ophone'));
-if(mode()==='envio'&&(SET.zones||[]).length&&!zoneObj())return orderError('Elegí tu zona de entrega.',$('#ozone'));
+if(mode()==='envio'&&ZS().length&&!zoneObj())return orderError('Elegí tu zona de entrega.',$('#ozone'));
 if(mode()==='envio'&&!$('#oaddr').value.trim())return orderError('Escribí la dirección de entrega.',$('#oaddr'));
 saveOrder();
 if(!remote){window.open(waUrl(message()),'_blank','noopener,noreferrer');return}
@@ -219,7 +220,7 @@ catch(e){orderError(e instanceof TypeError?'No hay conexión con el local. Prob�
 finally{btn.disabled=!count();btn.textContent=remote?'Enviar pedido':'Enviar pedido por WhatsApp'}};
 function trackVisit(page){try{const k='tadeo-v-'+page;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1');fetch(window.TRAKTOR_API+'/api/visit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({page,me:localStorage.getItem('tadeo-yo')==='1'}),keepalive:true}).catch(()=>{})}catch(x){}}
 try{const q=new URLSearchParams(location.search);if(q.get('yo')==='1'){localStorage.setItem('tadeo-yo','1');q.delete('yo');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash)}}catch(x){}
-function adminCheck(){trackVisit(location.hash==='#admin'?'panel':'tienda');document.documentElement.classList.toggle('tk-adm',location.hash==='#admin');if(location.hash==='#admin'){if(window.TraktorAdmin)window.TraktorAdmin.open();else{const sc=document.createElement('script');sc.src='admin.js?v=20';sc.onload=()=>window.TraktorAdmin&&window.TraktorAdmin.open();document.head.appendChild(sc)}}else if(window.TraktorAdmin)window.TraktorAdmin.close()}
+function adminCheck(){trackVisit(location.hash==='#admin'?'panel':'tienda');document.documentElement.classList.toggle('tk-adm',location.hash==='#admin');if(location.hash==='#admin'){if(window.TraktorAdmin)window.TraktorAdmin.open();else{const sc=document.createElement('script');sc.src='admin.js?v=21';sc.onload=()=>window.TraktorAdmin&&window.TraktorAdmin.open();document.head.appendChild(sc)}}else if(window.TraktorAdmin)window.TraktorAdmin.close()}
 addEventListener('hashchange',adminCheck);
 render();updateCart();paintHours();initOrder();applySettings();setInterval(paintHours,60000);loadRemote();adminCheck();})();
 </script><script>(function(){var ad=function(){return location.hash==='#admin'};
