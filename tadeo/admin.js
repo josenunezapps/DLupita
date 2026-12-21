@@ -18,7 +18,7 @@
   const unb64u = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - String(s).length % 4) % 4)), c => c.charCodeAt(0));
   let offerDraft = null, pushSt = 'checking', pollSig = '', token = null; try { token = localStorage.getItem(TOKEN_KEY); } catch (e) {}
   const setToken = t => { token = t; try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch (e) {} };
-  let root, data = null, orders = { pending: [], done: [] }, tab = 'pedidos', view = 'pending', search = '', editing = null, confirming = null, msg = '', timer = null, seen = null, dirtyStore = false, loginError = '', busy = false;
+  let booting = false, root, data = null, orders = { pending: [], done: [] }, tab = 'pedidos', view = 'pending', search = '', editing = null, confirming = null, msg = '', timer = null, seen = null, dirtyStore = false, loginError = '', busy = false;
 
   async function call(path, method = 'GET', payload) {
     let r;
@@ -119,6 +119,11 @@
   }
 
   /* ---------- Vistas ---------- */
+  function couponRow(c) {
+    const ps = [5, 10, 15, 20, 25, 30, 40, 50]; if (c && c.percent && !ps.includes(c.percent)) { ps.push(c.percent); ps.sort((x, y) => x - y); }
+    const p = c && c.percent ? c.percent : 10;
+    return `<div class="ta-crow" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input name="cp_code" type="text" maxlength="20" placeholder="Código (ej: FIESTAS)" autocapitalize="characters" autocomplete="off" value="${esc(c ? c.code : '')}" style="flex:1;min-width:0;text-transform:uppercase"><select name="cp_pct" aria-label="Porcentaje de descuento" style="width:96px;flex:none">${ps.map(n => `<option value="${n}" ${n === p ? 'selected' : ''}>${n}%</option>`).join('')}</select><button type="button" class="ta-btn out sm" data-act="coupon-del" aria-label="Quitar cupón" style="flex:none">✕</button></div>`;
+  }
   function loginView() {
     return `<div class="ta-wrap ta-login"><h1>Panel de Tadeo Minimarket</h1><p class="ta-muted">Ingresá con la contraseña del comercio.</p>
 <form id="loginForm"><label for="pw">Contraseña</label><input id="pw" type="password" autocomplete="current-password" required>${loginError ? `<div class="ta-msg err" style="margin-top:10px" role="alert">${esc(loginError)}</div>` : ''}
@@ -305,8 +310,9 @@ ${(() => { const m = s.delivery === false ? 'none' : (s.freeShip ? 'free' : 'pai
 <textarea name="zones_txt" rows="5" placeholder="Centro: 1500&#10;Zona alta: 2500&#10;Andorra: 4000">${esc((s.zones || []).map(z => z.name + ': ' + (z.fee ?? '')).join('\n'))}</textarea>
 <label>Costo de envío único ($) — se usa si no cargás zonas; vacío = a confirmar en cada pedido<input name="deliveryFee" type="number" min="0" step="50" inputmode="numeric" value="${s.deliveryFee ?? ''}"></label></div>
 <div class="ta-card"><h2 class="ta-h" style="margin-top:0">Cupones de descuento</h2>
-<p class="ta-note" style="margin:0 0 8px">Un cupón por línea: el código y el porcentaje. Ejemplo: <em>FIESTAS10 10</em>. El descuento se aplica a los productos (no al envío). Borrá la línea para quitar el cupón.</p>
-<textarea name="coupons_txt" rows="3" placeholder="BIENVENIDO 10&#10;FIESTAS 15">${esc((s.coupons || []).map(c => c.code + ' ' + c.percent).join('\n'))}</textarea></div>
+<p class="ta-note" style="margin:0 0 8px">Escribí el código y elegí el porcentaje. El descuento se aplica a los productos (no al envío). Con la X quitás un cupón.</p>
+<div id="couponRows">${(s.coupons || []).map(couponRow).join('')}</div>
+<button type="button" class="ta-btn soft sm" data-act="coupon-add" style="margin-top:6px">+ Agregar cupón</button></div>
 <div class="ta-card"><h2 class="ta-h" style="margin-top:0">Club de sellos</h2>
 <div class="ta-check"><input id="club_en" type="checkbox" name="club_en" ${(s.club || {}).enabled ? 'checked' : ''}><label for="club_en" style="margin:0">Activar tarjeta de sellos (1 sello por pedido entregado)</label></div>
 <label>Sellos para ganar el premio<input name="club_goal" type="number" min="2" max="30" inputmode="numeric" value="${(s.club || {}).goal || 8}"></label>
@@ -331,7 +337,8 @@ ${clubRes ? `<p style="margin:10px 0 0"><strong>${esc(clubRes)}</strong></p>` : 
   function render() {
     if (!root) return;
     const keep = root.scrollTop;
-    if (!token || !data) { root.innerHTML = loginView(); }
+    if (token && !data && booting) { root.innerHTML = '<div class="ta-wrap" style="text-align:center;padding-top:30vh"><p class="ta-muted">Cargando panel…</p></div>'; }
+    else if (!token || !data) { root.innerHTML = loginView(); }
     else {
       const body = tab === 'pedidos' ? ordersView() : tab === 'productos' ? productsView() : tab === 'horario' ? scheduleView() : tab === 'ofertas' ? offersView() : tab === 'promos' ? promosView() : configView();
       const active = document.activeElement && document.activeElement.id;
@@ -405,7 +412,7 @@ ${clubRes ? `<p style="margin:10px 0 0"><strong>${esc(clubRes)}</strong></p>` : 
       return save(() => settingsCall({ banners: [{ title: fd.get('t0'), text: fd.get('p0') }, { title: fd.get('t1'), text: fd.get('p1') }] }), 'Promociones guardadas.');
     }
     if (kind === 'config') {
-      return save(() => settingsCall({ phone: fd.get('phone'), address: fd.get('address'), instagram: fd.get('instagram'), deliveryFee: fd.get('deliveryFee'), whatsappOrders: fd.has('whatsappOrders'), freeShip: fd.get('shipMode') === 'free', delivery: fd.get('shipMode') !== 'none', zones: String(fd.get('zones_txt') || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const i = l.lastIndexOf(':'); return i < 0 ? { name: l, fee: null } : { name: l.slice(0, i).trim(), fee: l.slice(i + 1).replace(/[^0-9]/g, '') === '' ? null : Number(l.slice(i + 1).replace(/[^0-9]/g, '')) }; }), coupons: String(fd.get('coupons_txt') || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = /^([A-Za-z0-9_-]+)\s*[: ]\s*(\d{1,2})\s*%?$/.exec(l); if (!m) throw Error('Revisá el cupón “' + l + '”. Tiene que ser el código y el porcentaje, por ejemplo FIESTAS10 10.'); return { code: m[1], percent: Number(m[2]) }; }), club: { enabled: fd.has('club_en'), goal: fd.get('club_goal'), reward: fd.get('club_reward') }, transfer: { alias: fd.get('tr_alias'), cbu: fd.get('tr_cbu'), holder: fd.get('tr_holder'), bank: fd.get('tr_bank') } }), 'Configuración guardada.');
+      return save(() => settingsCall({ phone: fd.get('phone'), address: fd.get('address'), instagram: fd.get('instagram'), deliveryFee: fd.get('deliveryFee'), whatsappOrders: fd.has('whatsappOrders'), freeShip: fd.get('shipMode') === 'free', delivery: fd.get('shipMode') !== 'none', zones: String(fd.get('zones_txt') || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const i = l.lastIndexOf(':'); return i < 0 ? { name: l, fee: null } : { name: l.slice(0, i).trim(), fee: l.slice(i + 1).replace(/[^0-9]/g, '') === '' ? null : Number(l.slice(i + 1).replace(/[^0-9]/g, '')) }; }), coupons: fd.getAll('cp_code').map((c, i) => ({ code: String(c).trim(), percent: Number(fd.getAll('cp_pct')[i]) })).filter(c => c.code), club: { enabled: fd.has('club_en'), goal: fd.get('club_goal'), reward: fd.get('club_reward') }, transfer: { alias: fd.get('tr_alias'), cbu: fd.get('tr_cbu'), holder: fd.get('tr_holder'), bank: fd.get('tr_bank') } }), 'Configuración guardada.');
     }
     if (kind === 'password') {
       return save(async () => { await call('admin/password', 'POST', { current: fd.get('current'), next: fd.get('next') }); }, 'Contraseña cambiada.');
@@ -470,6 +477,8 @@ ${clubRes ? `<p style="margin:10px 0 0"><strong>${esc(clubRes)}</strong></p>` : 
     if (act === 'offer-pick') { readOffers(); offerDraft[Number(b.dataset.i)].image = b.dataset.key; render(); return; }
     if (act === 'offer-nophoto') { readOffers(); offerDraft[Number(b.dataset.i)].image = ''; render(); return; }
     if (act === 'offer-del') { readOffers(); offerDraft.splice(Number(b.dataset.i), 1); render(); return; }
+    if (act === 'coupon-add') { const box = root.querySelector('#couponRows'); if (box.children.length >= 10) { return; } box.insertAdjacentHTML('beforeend', couponRow(null)); const inp = box.lastElementChild.querySelector('input'); inp && inp.focus(); return; }
+    if (act === 'coupon-del') { b.closest('.ta-crow').remove(); return; }
     if (act === 'toggle-delivery') { const next = data.settings.delivery === false; return save(() => settingsCall({ delivery: next }), next ? 'Envíos activados.' : 'Envíos desactivados: la tienda ofrece solo retiro.'); }
     if (act === 'confirm') { confirming = Number(id); render(); return; }
     if (act === 'cancel-confirm') { confirming = null; render(); return; }
@@ -489,8 +498,8 @@ ${clubRes ? `<p style="margin:10px 0 0"><strong>${esc(clubRes)}</strong></p>` : 
   /* ---------- API pública ---------- */
   async function open() {
     mount(); root.hidden = false; document.body.style.overflow = 'hidden';
-    loginError = ''; render();
-    if (token) { try { await loadAll(); } catch (e) { data = null; } render(); pushCheck(); }
+    loginError = ''; booting = !!token && !data; render();
+    if (token) { try { await loadAll(); } catch (e) { data = null; } booting = false; render(); pushCheck(); }
     clearInterval(timer); timer = setInterval(poll, 10000);
   }
   function close() {
