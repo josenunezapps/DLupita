@@ -329,6 +329,7 @@ table.gt{border-collapse:collapse;width:100%;font-size:15px}.gt th,.gt td{paddin
 }
 
 .ad-bar .btn{white-space:nowrap}.f textarea[name=desc]{min-height:96px}
+.mat input,.stk input{appearance:textfield;-moz-appearance:textfield}.mat input::-webkit-inner-spin-button,.stk input::-webkit-inner-spin-button{appearance:none;-webkit-appearance:none;margin:0}
 .ic{width:17px;height:17px;flex:none;vertical-align:-3px;margin-right:7px}
 .inst-btn{align-items:center}.inst-btn .ic{margin-right:5px}
 .pm-b .lnk{display:block}
@@ -731,7 +732,7 @@ function plist(){
   return rows.map(p=>`<div class="prow">${photo(p)}<div><b>${esc(p.name)}</b><small>${esc(p.cat)} · ${p.stockUnknown&&!totalStock(p)?'Talles por confirmar':`${totalStock(p)} ${totalStock(p)===1?'par':'pares'}${totalStock(p)===0?' · <span style="color:var(--bad)">agotado</span>':''}`}</small></div><span class="pr">${priceLabel(p)}${p.oldPrice>p.price?` <s style="color:#8a929c;font-weight:500;font-size:12px">${money(p.oldPrice)}</s>`:''}</span><button type="button" class="sw ${p.active!==false?'on':''}" data-act="${p.id}" role="switch" aria-checked="${p.active!==false}" aria-label="Mostrar ${esc(p.name)} en la tienda"></button><button class="btn ghost sm ed-btn" type="button" data-edit="${p.id}">Editar</button></div>`).join('')||'<p class="hint" style="padding:18px">Sin resultados.</p>';
 }
 function stock(){
-  return `<h2>Stock por talle</h2><p class="sub">Cargá cuántos pares hay de cada talle. En 0 el talle aparece agotado en la tienda.</p><div class="mat-wrap"><table class="mat"><thead><tr><th>Producto</th>${SIZES.map(t=>`<th>${t}</th>`).join('')}<th>Total</th></tr></thead><tbody>${db.products.map(p=>`<tr><td><b style="font-size:13.5px">${esc(p.name)}</b></td>${SIZES.map(t=>{const s=stockOf(p,t);return `<td><input type="number" min="0" max="999" inputmode="numeric" value="${s}" data-sp="${p.id}" data-st="${t}" class="${s===0?'z':s<=2?'l':''}" aria-label="${esc(p.name)} talle ${t}"></td>`}).join('')}<td><b id="tot-${p.id}">${totalStock(p)}</b></td></tr>`).join('')}</tbody></table></div><p class="hint" style="margin-top:10px">Rojo: sin stock · Naranja: quedan 1 o 2. Los cambios se guardan solos.</p>`;
+  return `<h2>Stock por talle</h2><p class="sub">Cargá cuántos pares hay de cada talle. En 0 el talle aparece agotado en la tienda.</p><div class="mat-wrap"><table class="mat"><thead><tr><th>Producto</th>${SIZES.map(t=>`<th>${t}</th>`).join('')}<th>Total</th></tr></thead><tbody>${db.products.map(p=>`<tr><td><b style="font-size:13.5px">${esc(p.name)}</b></td>${SIZES.map(t=>{const s=stockOf(p,t);return `<td><input type="number" min="0" max="999" inputmode="numeric" value="${s}" data-sp="${p.id}" data-st="${t}" class="${s===0?'z':s===1?'l':''}" aria-label="${esc(p.name)} talle ${t}"></td>`}).join('')}<td><b id="tot-${p.id}">${totalStock(p)}</b></td></tr>`).join('')}</tbody></table></div><p class="hint" style="margin-top:10px">Rojo: sin stock · Naranja: último par. Los cambios se guardan solos.</p>`;
 }
 function ajustes(){
   const s=db.settings;
