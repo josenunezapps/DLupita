@@ -6,7 +6,7 @@ self.addEventListener('fetch', () => {});
 /* Avisos de pedidos nuevos (Web Push) */
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) {}
-  e.waitUntil(self.registration.showNotification(d.title || 'Usmcshoes', { body: d.body || '', tag: d.tag || 'usmc', icon: 'img/icon-192.png?v=4', badge: 'img/icon-192.png?v=4', renotify: true, requireInteraction: true, vibrate: [200, 100, 200] }));
+  e.waitUntil(self.registration.showNotification(d.title || 'Usmcshoes', { body: d.body || '', tag: d.tag || 'usmc', icon: 'img/icon-192.png?v=4', badge: 'img/badge.png', renotify: true, requireInteraction: true, vibrate: [200, 100, 200] }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
