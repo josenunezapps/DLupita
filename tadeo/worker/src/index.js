@@ -20,7 +20,7 @@ const MAX_ATTEMPTS = 8;           // intentos de login fallidos por IP cada 15 m
 const MAX_ORDERS = 12;            // pedidos por IP cada 15 minutos
 const MAX_IMAGE = 1_500_000;      // bytes
 const ORDER_DAYS = 90;            // los pedidos se borran solos después de estos días (privacidad)
-const ALLOWED_ORIGINS = [/^https:\/\/tadeo\.zenix\.com\.ar$/, /^https:\/\/josenunezapps\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/, /^https:\/\/[a-z0-9-]+\.workers\.dev$/];
+const ALLOWED_ORIGINS = [/^https:\/\/tadeo\.zenix\.com\.ar$/, /^https:\/\/josenunezapps\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/, /^https:\/\/tadeo\.[a-z0-9-]+\.workers\.dev$/];
 const CATEGORIES = ['Combos familiares', 'Pollo', 'Carne y hamburguesas', 'Milanesas', 'Fiestas', 'Kiosco y bebidas', 'Almacén'];
 const BUILTIN_IMAGES = ['combo1', 'combo2', 'combo3', 'combo4', 'combo5', 'combo6', 'combo7', 'combo8', 'patamuslo', 'alitas', 'pechugas', 'carne', 'hambcarne', 'hambpollo', 'milpollo', 'milcarne', 'pandulce', 'bebidas', 'snacks', 'golosinas', 'hielo', 'almacen', 'promopan'];
 
@@ -255,6 +255,31 @@ async function stats(env) {
   return { today: sum(r => r.day === today), week: sum(r => r.day >= from7), month: sum(r => r.day.startsWith(month)), all: sum(() => true), days, toCollect: { n: tc.n, total: tc.total } };
 }
 
+// Límite por IP para rutas públicas (anti abuso). Usa la tabla attempts con un prefijo por tipo de ruta.
+async function limit(req, env, kind, max, windowMs = 15 * 60 * 1000) {
+  const ip = kind + ':' + (req.headers.get('CF-Connecting-IP') || 'local');
+  const since = now() - windowMs;
+  const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM attempts WHERE ip = ? AND at > ?').bind(ip, since).first();
+  if (n >= max) fail(429, 'Demasiados intentos seguidos. Probá de nuevo en unos minutos.');
+  await env.DB.batch([env.DB.prepare('INSERT INTO attempts (ip, at) VALUES (?, ?)').bind(ip, now()), env.DB.prepare('DELETE FROM attempts WHERE at < ?').bind(since)]);
+}
+
+// Cabeceras de seguridad para todo lo que sale del Worker (tienda, panel y API).
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  'Strict-Transport-Security': 'max-age=31536000',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+};
+function secure(res) {
+  const r = new Response(res.body, res);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) r.headers.set(k, v);
+  return r;
+}
+
 async function api(req, env, url, ctx) {
   const path = url.pathname.replace(/^\/api\//, '');
   const m = req.method;
@@ -263,18 +288,21 @@ async function api(req, env, url, ctx) {
   if (m === 'GET' && path === 'catalog') return json(req, await catalog(env, false));
 
   if (m === 'GET' && path === 'coupon') {
+    await limit(req, env, 'c', 30);
     const code = String(url.searchParams.get('code') || '').trim().toUpperCase();
     const c = ((await getSettings(env)).coupons || []).find(c => c.code === code);
     if (!c) fail(404, 'Ese cupón no existe o ya no está vigente.');
     return json(req, { code: c.code, percent: c.percent });
   }
   if (m === 'GET' && path.startsWith('order/')) {
+    await limit(req, env, 't', 120);
     const id = Number(path.slice(6));
     const o = await env.DB.prepare('SELECT status, eta, mode, total, delivery, token, pay FROM orders WHERE id = ?').bind(id).first();
     if (!o || !o.token || o.token !== url.searchParams.get('t')) fail(404, 'No encontramos ese pedido.');
     return json(req, { status: o.status, eta: o.eta, mode: o.mode, total: o.total, delivery: o.delivery, pay: o.pay });
   }
   if (m === 'GET' && path === 'club') {
+    await limit(req, env, 'k', 30);
     const c = (await getSettings(env)).club || {};
     if (!c.enabled) return json(req, { enabled: false });
     const k = clubKey(url.searchParams.get('phone'));
@@ -291,7 +319,8 @@ async function api(req, env, url, ctx) {
     return new Response(new Uint8Array(row.data), { headers: { 'Content-Type': row.type, 'Cache-Control': 'public, max-age=31536000, immutable', ...cors(req) } });
   }
 
-  if (m === 'POST' && path === 'visit') {          // registro anónimo de visitas (sin IP)
+  if (m === 'POST' && path === 'visit') {
+    await limit(req, env, 'v', 60);          // registro anónimo de visitas (sin IP)
     const v = await body(req);
     const page = v.page === 'panel' ? 'panel' : 'tienda';
     const ua = req.headers.get('User-Agent') || '';
@@ -515,13 +544,13 @@ export default {
     const url = new URL(req.url);
     if (url.pathname.startsWith('/api/')) {
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
-      try { return await api(req, env, url, ctx); }
+      try { return secure(await api(req, env, url, ctx)); }
       catch (e) {
-        if (e instanceof HttpError) return json(req, { error: e.message }, e.status);
+        if (e instanceof HttpError) return secure(json(req, { error: e.message }, e.status));
         console.error(e);
-        return json(req, { error: 'Error del servidor. Probá de nuevo.' }, 500);
+        return secure(json(req, { error: 'Error del servidor. Probá de nuevo.' }, 500));
       }
     }
-    return env.ASSETS.fetch(req);
+    return secure(await env.ASSETS.fetch(req));
   },
 };
