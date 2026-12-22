@@ -52,4 +52,15 @@ npx wrangler d1 execute zenix-club --remote --command "<SQL que imprime>"
 
 Le pasás al dueño el código del club y la contraseña. Él la cambia desde Programa → Cuenta y suma a sus empleados con PIN.
 
+## Feria Abierta (en /feria/)
+
+Sistema para ferias de muchos puestos, dentro de este mismo Worker: página de clientes, panel del feriante (vender, stock, pedidos, caja) y panel general.
+
+- Interfaz: `feria/` · API: `worker/src/feria.js` (rutas `/feria-api/*`) · Tablas `feria_*`: `worker/feria.sql`
+- Los feriantes entran con su teléfono y una clave de 6 números que eligen ellos, desde un enlace de un solo uso que se manda por WhatsApp.
+- El administrador no ve la caja ni los clientes de cada feriante. Los montos de venta solo aparecen si se activa en Ajustes.
+- Los pagos van directo de cliente a feriante (efectivo, transferencia a su alias o QR): el sistema no cobra ni retiene plata.
+
+Primera publicación: si existen las tablas v1 y están vacías, correr `worker/feria-v1-drop.sql`; después `worker/feria.sql`; crear el administrador con `node scripts/new-feria-admin.mjs <correo>` (da el SQL y su enlace de activación) y lanzar la acción "Publicar Zenix Club y Feria en Cloudflare".
+
 Hecho por Zenix AR — Soluciones Digitales.

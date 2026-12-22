@@ -1,13 +1,10 @@
-// Alta del administrador de Feria Abierta.
-// Uso: node scripts/new-feria-admin.mjs <correo> "<contraseña de al menos 10 caracteres>"
-// Imprime el SQL; correlo con:
-//   npx wrangler d1 execute zenix-club --remote --command "<SQL>"
-import { webcrypto as crypto } from 'node:crypto';
-globalThis.crypto ??= crypto;
-const { hashPassword } = await import('../src/feria.js');
-const [email, password] = process.argv.slice(2);
-if (!/^[^\s@']+@[^\s@']+\.[^\s@']+$/.test(email || '') || (password || '').length < 10) {
-  console.error('Uso: node scripts/new-feria-admin.mjs <correo> "<contraseña de 10+ caracteres>"'); process.exit(1);
-}
-const q = s => "'" + String(s).replace(/'/g, "''") + "'";
-console.log(`INSERT INTO feria_users (email,password,role) VALUES (${q(email.toLowerCase())},${q(await hashPassword(password))},'admin');`);
+// Alta del administrador de Feria Abierta con un enlace de activación de un solo uso (vence en 7 días).
+// La contraseña la elige él al abrir el enlace: no pasa por acá.
+// Uso: node scripts/new-feria-admin.mjs <correo>
+// Imprime el SQL (npx wrangler d1 execute zenix-club --remote --command "<SQL>") y el enlace.
+import { randomBytes, createHash } from 'node:crypto';
+const email = (process.argv[2] || '').toLowerCase();
+if (!/^[^\s@']+@[^\s@']+\.[^\s@']+$/.test(email)) { console.error('Uso: node scripts/new-feria-admin.mjs <correo>'); process.exit(1); }
+const token = randomBytes(16).toString('hex'), hash = createHash('sha256').update(token).digest('hex');
+console.log(`INSERT INTO feria_users(login,role) VALUES('${email}','admin'); INSERT INTO feria_invites(token,user_id,expires) SELECT '${hash}',id,${Date.now() + 7 * 86400000} FROM feria_users WHERE login='${email}';`);
+console.log(`\nhttps://club.zenix.com.ar/feria/#activar-${token}`);
