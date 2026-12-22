@@ -4,6 +4,7 @@
 //
 // Públicas:  GET  /api/catalog     productos activos (con stock por talle) + datos del local
 //            POST /api/order       {name,phone,mode,address,note,pay,items:[{id,t,qty}]} → pedido creado
+//            GET  /api/track/:code  estado de un pedido (sin datos personales)
 //            POST /api/wait        {prodId,t,name,phone}  aviso cuando llegue un talle
 //            GET  /api/img/:key    foto subida desde el panel
 //            POST /api/login       {password} → {token}      POST /api/logout
@@ -14,11 +15,16 @@
 //            PUT  /api/admin/settings {settings}      POST /api/admin/password {current,next}
 //            PUT  /api/admin/order/:id {status}       DELETE /api/admin/order/:id (entregado/cancelado)
 //            PUT  /api/admin/wait/:id
+//            GET  /api/admin/push/key · POST /api/admin/push/subscribe|unsubscribe|test   avisos al celular
+// Páginas:   /?m=<id>  abre un modelo (con vista previa propia al compartir)   /?pedido=<código>  seguimiento
+
+import { publicKey, notifyAll, saveSub } from './push.js';
 
 const SESSION_DAYS = 30;
 const MAX_ATTEMPTS = 8;          // intentos de ingreso fallidos por IP cada 15 minutos
 const MAX_PUBLIC = 15;           // pedidos / avisos por IP cada 15 minutos
 const MAX_IMAGE = 1_500_000;     // bytes
+const RESERVE_MS = 3 * 3600 * 1000; // un pedido nuevo reserva sus pares este tiempo, hasta que el local lo confirme o cancele
 const PREFIX = '/usmcshoes';
 const CAT_KEY = new Request('https://usmcshoes.cache/catalog');
 const SIZES = [39, 40, 41, 42, 43, 44, 45];
@@ -77,7 +83,24 @@ async function getProducts(env, admin) {
   const rows = await env.DB.prepare(`SELECT id, data, active FROM usmc_products ${admin ? '' : 'WHERE active = 1'} ORDER BY position, id`).all();
   return rows.results.map(outProduct);
 }
-const outOrder = r => ({ id: r.id, ts: r.created, status: r.status, name: r.name, phone: r.phone, mode: r.mode, address: r.address, note: r.note, pay: r.pay, items: JSON.parse(r.items), shipping: r.shipping, total: r.total });
+const outOrder = r => ({ id: r.id, code: r.code || '', until: r.status === 'nuevo' ? r.created + RESERVE_MS : 0, ts: r.created, status: r.status, name: r.name, phone: r.phone, mode: r.mode, address: r.address, note: r.note, pay: r.pay, items: JSON.parse(r.items), shipping: r.shipping, total: r.total });
+
+// Pares apartados por pedidos nuevos todavía sin confirmar: Map "id|talle" → cantidad.
+async function getReserved(env, upTo = Number.MAX_SAFE_INTEGER) {
+  const { results } = await env.DB.prepare("SELECT items FROM usmc_orders WHERE status = 'nuevo' AND created > ? AND id <= ?").bind(now() - RESERVE_MS, upTo).all();
+  const out = new Map();
+  for (const r of results) for (const i of JSON.parse(r.items)) out.set(`${i.id}|${i.t}`, (out.get(`${i.id}|${i.t}`) || 0) + i.qty);
+  return out;
+}
+// Lo que ve el cliente: stock real menos lo reservado. `held` = talles sin pares libres solo porque están reservados.
+function publicStock(p, reserved) {
+  const stock = {}, held = [];
+  for (const t of SIZES) {
+    const real = Number(p.stock?.[t]) || 0, free = Math.max(0, real - (reserved.get(`${p.id}|${t}`) || 0));
+    if (free) stock[t] = free; else if (real) held.push(t);
+  }
+  return { ...p, stock, held };
+}
 
 function cleanStock(s) {
   const out = {};
@@ -85,6 +108,7 @@ function cleanStock(s) {
   return out;
 }
 const IMG_OK = /^(img\/[a-z0-9_-]+\.webp|api\/img\/[A-Za-z0-9_-]+)$/;
+const pesos = n => '$ ' + Math.round(n).toLocaleString('es-AR');
 const imgKey = u => (/^api\/img\/([A-Za-z0-9_-]+)$/.exec(u) || [])[1] || null;
 
 async function saveImage(env, id, image) {
@@ -97,7 +121,7 @@ async function saveImage(env, id, image) {
   return `api/img/${key}`;
 }
 
-async function api(req, env, url) {
+async function api(req, env, url, ctx) {
   const path = url.pathname.replace(/^\/api\//, '');
   const m = req.method;
 
@@ -106,8 +130,8 @@ async function api(req, env, url) {
     const hit = await caches.default.match(CAT_KEY).catch(() => null);
     const hdr = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors(req) };
     if (hit) return new Response(hit.body, { status: 200, headers: hdr });
-    const [products, settings] = await Promise.all([getProducts(env, false), getSettings(env)]);
-    const text = JSON.stringify({ products, settings });
+    const [products, settings, reserved] = await Promise.all([getProducts(env, false), getSettings(env), getReserved(env)]);
+    const text = JSON.stringify({ products: products.map(p => publicStock(p, reserved)), settings });
     await caches.default.put(CAT_KEY, new Response(text, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=20' } })).catch(() => {});
     return new Response(text, { headers: hdr });
   }
@@ -130,7 +154,8 @@ async function api(req, env, url) {
     if (mode === 'Envío' && address.length < 5) fail(400, 'Escribí la dirección de entrega.');
     const wanted = (Array.isArray(o.items) ? o.items : []).slice(0, 40);
     if (!wanted.length) fail(400, 'El pedido está vacío.');
-    const products = await getProducts(env, false), merged = new Map();
+    const reserved = await getReserved(env);
+    const products = (await getProducts(env, false)).map(p => ({ ...publicStock(p, reserved), real: p.stock })), merged = new Map();
     for (const w of wanted) {
       const t = Math.round(Number(w?.t)), qty = Math.round(Number(w?.qty));
       if (!SIZES.includes(t) || !(qty >= 1 && qty <= 20)) fail(400, 'Revisá talles y cantidades.');
@@ -144,11 +169,28 @@ async function api(req, env, url) {
     });
     const st = await getSettings(env), sub = items.reduce((a, i) => a + i.price * i.qty, 0);
     const shipping = mode === 'Envío' && sub < (Number(st.freeFrom) || Infinity) ? Math.max(0, Math.round(Number(st.shipping)) || 0) : 0;
-    const total = sub + shipping, created = now();
-    const row = await env.DB.prepare('INSERT INTO usmc_orders (created, status, name, phone, mode, address, note, pay, items, shipping, total) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
-      .bind(created, 'nuevo', name, phone, mode, address, note, pay, JSON.stringify(items), shipping, total).first();
+    const total = sub + shipping, created = now(), code = token(20);
+    const row = await env.DB.prepare('INSERT INTO usmc_orders (created, status, name, phone, mode, address, note, pay, items, shipping, total, code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
+      .bind(created, 'nuevo', name, phone, mode, address, note, pay, JSON.stringify(items), shipping, total, code).first();
+    // Si dos personas piden el último par a la vez, gana el pedido que entró primero.
+    const upToMe = await getReserved(env, row.id);
+    const clash = items.find(i => (upToMe.get(`${i.id}|${i.t}`) || 0) > (Number(products.find(p => p.id === i.id).real?.[i.t]) || 0));
+    if (clash) {
+      await env.DB.prepare('DELETE FROM usmc_orders WHERE id = ?').bind(row.id).run();
+      fail(409, `Justo reservaron el último par de ${clash.name} en talle ${clash.t}. Revisá el carrito.`);
+    }
+    await caches.default.delete(CAT_KEY).catch(() => {});
+    const first = items[0], more = items.reduce((a, i) => a + i.qty, 0) - first.qty;
+    ctx.waitUntil(notifyAll(env, { title: `Pedido nuevo #${row.id}`, body: `${name.split(' ')[0]}: ${first.qty > 1 ? first.qty + ' × ' : ''}${first.name}, talle ${first.t}${more ? ` y ${more} más` : ''} · ${pesos(total)}`, tag: 'pedido-' + row.id }).catch(e => console.error('push', e)));
     await mark();
-    return json(req, { id: row.id, ts: created, status: 'nuevo', name, phone, mode, address, note, pay, items, shipping, total });
+    return json(req, { id: row.id, code, ts: created, status: 'nuevo', name, phone, mode, address, note, pay, items, shipping, total });
+  }
+
+  if (m === 'GET' && path.startsWith('track/')) {
+    const code = path.slice(6);
+    const o = /^[A-Za-z0-9]{12,40}$/.test(code) ? await env.DB.prepare('SELECT * FROM usmc_orders WHERE code = ?').bind(code).first() : null;
+    if (!o) fail(404, 'No encontramos ese pedido.');
+    return json(req, { id: o.id, ts: o.created, status: o.status, mode: o.mode, pay: o.pay, items: JSON.parse(o.items), shipping: o.shipping, total: o.total });
   }
 
   if (m === 'POST' && path === 'wait') {
@@ -319,6 +361,17 @@ async function api(req, env, url) {
     return json(req, { ok: true });
   }
 
+  if (m === 'GET' && path === 'admin/push/key') return json(req, { key: await publicKey(env) });
+  if (m === 'POST' && path === 'admin/push/subscribe') {
+    if (!await saveSub(env, (await body(req)).subscription, session)) fail(400, 'No se pudo activar el aviso en este dispositivo.');
+    return json(req, { ok: true });
+  }
+  if (m === 'POST' && path === 'admin/push/unsubscribe') {
+    await env.DB.prepare('DELETE FROM usmc_push WHERE endpoint = ?').bind(str((await body(req)).endpoint, 600)).run();
+    return json(req, { ok: true });
+  }
+  if (m === 'POST' && path === 'admin/push/test') return json(req, { sent: await notifyAll(env, { title: 'Aviso de prueba', body: 'Así te va a llegar cada pedido nuevo.', tag: 'prueba' }) });
+
   if (m === 'POST' && path === 'admin/password') {
     const { current, next } = await body(req);
     const auth = await env.DB.prepare('SELECT salt, hash FROM usmc_auth WHERE id = 1').first();
@@ -335,8 +388,22 @@ async function api(req, env, url) {
   fail(404, 'No encontrado.');
 }
 
+// Vista previa propia (título, precio y foto) para los enlaces de un modelo.
+async function shareModel(res, env, base, id) {
+  const p = /^[A-Za-z0-9_-]{1,60}$/.test(id) ? (await getProducts(env, false)).find(p => p.id === id) : null;
+  if (!p) return res;
+  const title = `${p.name}${p.price > 0 ? ' · ' + pesos(p.price) : ''} | Usmcshoes`, desc = (p.desc ? p.desc + ' ' : '') + 'Mirá los talles disponibles y hacé tu pedido.';
+  const img = p.imgs?.[0] ? base + p.imgs[0].replace(/^img\/([a-z0-9_-]+)\.webp$/, 'img/og/$1.jpg') : null;
+  const set = v => ({ element(e) { e.setAttribute('content', v); } });
+  const rw = new HTMLRewriter()
+    .on('title', { element(e) { e.setInnerContent(title); } })
+    .on('meta[property="og:title"]', set(title)).on('meta[property="og:description"]', set(desc)).on('meta[name="description"]', set(desc));
+  if (img) rw.on('meta[property="og:image"]', set(img));
+  return rw.transform(res);
+}
+
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     let path = url.pathname;
     if (path === PREFIX) return Response.redirect(url.origin + PREFIX + '/' + url.search + url.hash, 301);
@@ -345,7 +412,7 @@ export default {
     if (path.startsWith('/api/')) {
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
       try {
-        const res = await api(req, env, url);
+        const res = await api(req, env, url, ctx);
         if (req.method !== 'GET' && path.startsWith('/api/admin/')) await caches.default.delete(CAT_KEY).catch(() => {});   // los cambios del panel se ven enseguida
         return res;
       }
@@ -364,6 +431,10 @@ export default {
         .on('link[rel="manifest"]', { element(e) { e.setAttribute('href', 'manifest-panel.webmanifest'); } })
         .on('title', { element(e) { e.setInnerContent('Panel Usmcshoes'); } })
         .transform(res);
+    }
+    if (path === '/' && req.method === 'GET' && url.searchParams.has('m')) {
+      const res = await env.ASSETS.fetch(new Request(url.origin + '/', { headers: { Accept: 'text/html' } }));
+      return shareModel(res, env, url.origin + prefix + '/', url.searchParams.get('m')).catch(() => env.ASSETS.fetch(new Request(url.origin + '/', req)));
     }
     return env.ASSETS.fetch(new Request(url.origin + path + url.search, req));
   },
