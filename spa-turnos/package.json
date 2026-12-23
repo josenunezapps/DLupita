@@ -1,0 +1,1 @@
+{"name":"spa-demo","private":true,"type":"module","scripts":{"test":"node --test test/core.test.mjs","local":"node test/dev-server.mjs","preview":"node tools/preview.mjs"}}

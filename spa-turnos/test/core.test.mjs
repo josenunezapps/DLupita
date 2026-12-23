@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict'; import { test } from 'node:test';
+import { makeDB } from './db.mjs'; import { handle, now, addDays, dow } from '../src/core.js';
+const mk = () => { const env = { DB: makeDB(), DEMO: '1' }; let ip = 0;
+  const call = async (method, p, body, token) => { const u = new URL('http://x' + p); return handle({ method, path: u.pathname, query: Object.fromEntries(u.searchParams), body, token, ip: 'ip' + ip++ }, env); };
+  return { env, call, login: async role => (await call('POST', '/api/demo-login', { role })).session.token }; };
+let far = addDays(now().date, 8); while (dow(far) !== 3 || far === '2026-12-25') far = addDays(far, 1); // miércoles sin turnos de ejemplo
+const cli = { name: 'Ana', phone: '2901 555555' };
+const clash = db => db.raw.prepare("SELECT COUNT(*) c FROM bookings a JOIN bookings b ON a.id<b.id AND a.date=b.date AND a.status!='cancel' AND b.status!='cancel' AND a.s<b.busy AND b.s<a.busy AND (a.room_id=b.room_id OR a.pro_id IN (b.pro_id,b.pro2_id) OR (a.pro2_id!='' AND a.pro2_id IN (b.pro_id,b.pro2_id)))").get().c;
+
+test('los datos de ejemplo no se pisan', async () => { const { env, call } = mk(); assert.equal((await call('GET', '/api/info')).status, 200); assert.ok(env.DB.raw.prepare('SELECT COUNT(*) c FROM bookings').get().c > 15); assert.equal(clash(env.DB), 0); });
+test('sin box libre no hay horario aunque haya terapeuta', async () => {
+  const { env, call } = mk(); await call('GET', '/api/info'); const has = async () => (await call('GET', '/api/days?service=facial')).body.days.find(d => d.date === far).slots.includes(720);
+  assert.ok(await has()); const t = (await call('POST', '/api/demo-login', { role: 'admin' })).session.token;
+  assert.equal((await call('POST', '/api/panel/blocks', { ref: 'r:b3', date: far, s: 720, e: 780 }, t)).status, 200); assert.equal(await has(), false);
+});
+test('sin terapeuta libre no hay horario aunque haya box', async () => {
+  const { call } = mk(); await call('GET', '/api/info'); assert.equal((await call('POST', '/api/bookings', { service: 'facial', date: far, s: 720, ...cli })).status, 200);
+  const r = await call('GET', '/api/days?service=ritual&pro=romina'); assert.equal(r.body.days.find(d => d.date === far).slots.includes(720), false);
+});
+test('40 reservas simultáneas: ningún choque', async () => {
+  const { env, call } = mk(); await call('GET', '/api/info');
+  const rs = await Promise.all(Array.from({ length: 40 }, (_, i) => call('POST', '/api/bookings', { service: ['relax', 'desc', 'pareja', 'piedras'][i % 4], date: far, s: 840 + (i % 3) * 30, ...cli })));
+  assert.ok(rs.some(r => r.status === 200)); assert.ok(rs.every(r => [200, 409].includes(r.status))); assert.equal(clash(env.DB), 0);
+});
+test('el candado de la base frena un choque aunque falle la lógica', async () => {
+  const { env, call } = mk(); await call('GET', '/api/info'); const l = env.DB.raw.prepare('SELECT * FROM locks LIMIT 1').get();
+  assert.throws(() => env.DB.raw.prepare('INSERT INTO locks VALUES(?,?,?,?)').run(l.ref, l.date, l.slot, 'otro'));
+});
+test('pareja usa dos terapeutas distintas y el box doble', async () => {
+  const { env, call } = mk(); await call('GET', '/api/info'); const r = await call('POST', '/api/bookings', { service: 'pareja', date: far, s: 840, ...cli }); assert.equal(r.status, 200);
+  const b = env.DB.raw.prepare('SELECT * FROM bookings WHERE token=?').get(r.body.booking.token); assert.ok(b.pro2_id && b.pro_id !== b.pro2_id); assert.equal(b.room_id, 'b4');
+});
+test('cancelar libera el horario; feriado no ofrece nada', async () => {
+  const { call } = mk(); await call('GET', '/api/info'); const go = () => call('POST', '/api/bookings', { service: 'facial', date: far, s: 720, ...cli });
+  const a = await go(); assert.equal((await go()).status, 409); assert.equal((await call('POST', '/api/booking/cancel', { token: a.body.booking.token })).status, 200); assert.equal((await go()).status, 200);
+  const t = (await call('POST', '/api/demo-login', { role: 'admin' })).session.token; await call('POST', '/api/panel/settings', { name: 'X', closed: [far] }, t);
+  assert.equal((await call('GET', '/api/days?service=relax')).body.days.find(d => d.date === far).slots.length, 0);
+});
+test('cuenta nueva: temporal, cambio obligatorio y panel propio', async () => {
+  const { call, login } = mk(); const ad = await login('admin');
+  const p = (await call('POST', '/api/panel/pros', { name: 'Vera', email: 'Vera@x.com', services: ['relax'] }, ad)).body; assert.ok(p.tempPassword.length >= 10);
+  assert.equal((await call('POST', '/api/login', { email: 'vera@x.com', password: 'mala' })).status, 401);
+  const t = (await call('POST', '/api/login', { email: 'vera@x.com', password: p.tempPassword })).session.token;
+  assert.equal((await call('GET', '/api/panel/agenda', {}, t)).status, 403);
+  assert.equal((await call('POST', '/api/panel/password', { next: 'nueva-clave-1' }, t)).status, 200);
+  await call('POST', '/api/bookings', { service: 'relax', pro: p.id, date: far, s: 720, ...cli });
+  const ag = (await call('GET', '/api/panel/agenda?date=' + far, {}, t)).body; assert.equal(ag.bookings.length, 1); assert.equal(ag.pros.length, 1);
+  await call('POST', `/api/panel/pros/${p.id}/active`, { active: false }, ad); assert.equal((await call('GET', '/api/panel/agenda', {}, t)).status, 401);
+  assert.equal((await call('POST', '/api/login', { email: 'vera@x.com', password: 'nueva-clave-1' })).status, 401);
+});
+test('la profesional no ve ni toca lo ajeno', async () => {
+  const { env, call, login } = mk(); const t = await login('pro'); const x = env.DB.raw.prepare("SELECT id FROM bookings WHERE pro_id!='lucia' AND pro2_id!='lucia' LIMIT 1").get().id;
+  assert.equal((await call('POST', `/api/panel/bookings/${x}/status`, { status: 'cancel' }, t)).status, 404); assert.equal((await call('POST', `/api/panel/bookings/${x}/move`, { date: far, s: 720 }, t)).status, 404);
+  assert.equal((await call('POST', '/api/panel/hours/carla', { hours: [] }, t)).status, 403);
+  for (const p of ['pros', 'services', 'rooms', 'settings', 'reset-demo', 'pros/carla/reset']) assert.equal((await call('POST', '/api/panel/' + p, { name: 'x' }, t)).status, 403, p);
+  await call('POST', '/api/panel/blocks', { ref: 'p:carla', date: far, s: 720, e: 780 }, t); assert.equal(env.DB.raw.prepare('SELECT ref FROM blocks').get().ref, 'p:lucia');
+  const base = JSON.stringify((await call('GET', '/api/panel/base', {}, t)).body); assert.ok(!base.includes('@ejemplo') && !base.includes('Carla'));
+  for (const p of ['agenda', 'base']) assert.equal((await call('GET', '/api/panel/' + p)).status, 401);
+});
+test('mover: conserva datos, libera el horario viejo y respeta choques', async () => {
+  const { env, call, login } = mk(); const ad = await login('admin'); const tk = (await call('POST', '/api/bookings', { service: 'facial', date: far, s: 720, ...cli })).body.booking.token; const id = env.DB.raw.prepare('SELECT id FROM bookings WHERE token=?').get(tk).id;
+  assert.equal((await call('POST', `/api/panel/bookings/${id}/move`, { date: far, s: 750 }, ad)).status, 200);
+  assert.equal((await call('POST', '/api/bookings', { service: 'facial', date: far, s: 630, ...cli })).status, 200);
+  assert.equal((await call('POST', `/api/panel/bookings/${id}/move`, { date: far, s: 660 }, ad)).status, 409); assert.equal(env.DB.raw.prepare('SELECT s FROM bookings WHERE id=?').get(id).s, 750); assert.equal(clash(env.DB), 0);
+});
+test('sin DEMO no hay acceso rápido', async () => { const { env, call } = mk(); env.DEMO = '0'; assert.equal((await call('POST', '/api/demo-login', { role: 'admin' })).status, 404); });

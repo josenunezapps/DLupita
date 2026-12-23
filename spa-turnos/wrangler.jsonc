@@ -1,0 +1,9 @@
+{
+  "name": "spa-demo",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "spa-demo", "database_id": "PONER_ID_DE_LA_BASE" }],
+  "vars": { "DEMO": "1" },
+  "observability": { "enabled": true }
+}
