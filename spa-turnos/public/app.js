@@ -4,7 +4,9 @@ const app = $('#app'), dlg = $('#dlg');
 const h = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const hm = m => String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'), toMin = t => { const [a, b] = String(t).split(':'); return a * 60 + +b; };
 const money = n => n ? '$' + Number(n).toLocaleString('es-AR') : 'A consultar';
-const pic = n => (window.__IMG && window.__IMG[n]) || `img/${encodeURIComponent(n)}.jpg`;
+// Fotos: public/img/<nombre>.jpg. Las portadas (solo, amigas, pareja) usan otra foto hasta que exista la propia.
+const HAVE = new Set(/*FOTOS*/[]);
+const pic = (n, alt) => { const f = alt && !HAVE.has(n) ? alt : n; return (window.__IMG && window.__IMG[f]) || `img/${encodeURIComponent(f)}.jpg`; };
 const price = v => (v.was > v.price ? `<s>${money(v.was)}</s> ` : '') + money(v.price);
 const D = d => new Date(d + 'T12:00:00Z'), fmt = (d, o) => D(d).toLocaleDateString('es-AR', { timeZone: 'UTC', ...o });
 const long = d => { const t = fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', ''); return t[0].toUpperCase() + t.slice(1); };
@@ -23,7 +25,7 @@ async function api(path, body, method) {
   if (status >= 400) throw new Error(data.error || 'Algo falló.');
   return data;
 }
-const S = { info: null, me: null, svc: null, pro: '', days: [], date: '', s: null, tab: 'agenda', d: '', view: 'pros', base: null };
+const S = { who: '', extra: false, info: null, me: null, svc: null, pro: '', days: [], date: '', s: null, tab: 'agenda', d: '', view: 'pros', base: null };
 const close = () => dlg.open && dlg.close();
 function open(title, html) { dlg.innerHTML = `<div class="in"><div class="h"><h2>${title}</h2><button class="x" data-x aria-label="Cerrar">✕</button></div>${html}</div>`; if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; $('[data-x]', dlg).onclick = close; }
 dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
@@ -37,54 +39,83 @@ document.addEventListener('click', e => { const a = here !== null && e.target.cl
 const banner = () => S.info.demo ? `<div class="demo">Demo de Zenix AR para ${h(S.info.biz.name)}. Las reservas son de prueba.</div>` : '';
 
 // ---------- cliente ----------
-function home(cat = 'Todos') {
-  const { biz, services } = S.info, cats = ['Todos', ...new Set(services.map(s => s.category))], list = services.filter(s => cat === 'Todos' || s.category === cat).sort((a, b) => !!b.promo - !!a.promo);
-  app.innerHTML = banner() + `<div class="hero"><img src="${pic('piedras')}" alt=""><div class="wrap"><div class="top"><b>${h(biz.name)}</b><a href="#/panel">Entrar al panel</a></div><h1>Reservá tu momento de paz</h1><p>Elegí el servicio y te mostramos los horarios que están libres de verdad.</p></div></div>
-  <main class="wrap"><div class="chips">${cats.map(c => `<button class="chip" aria-pressed="${c === cat}">${h(c)}</button>`).join('')}</div>
-  ${list.map(s => `<button class="svc ${s.promo ? 'promo' : ''}" data-id="${h(s.id)}">${s.img ? `<img src="${pic(s.img)}" alt="" loading="lazy">` : ''}<span class="tx">${s.promo ? `<span class="tag">${h(s.promo)}</span>` : ''}<span class="row"><h3>${h(s.name)}</h3><span class="price">${price(s)}</span></span><p>${h(s.descr)}</p><small>${s.duration} minutos${s.staff === 2 ? ', para dos personas' : ''}</small></span></button>`).join('')}
-  </main><footer>${h(biz.address)}</footer>`;
-  $$('.chip').forEach(b => b.onclick = () => { const x = scrollY; home(b.textContent); scrollTo(0, x); });
-  $$('.svc').forEach(b => b.onclick = () => go('#/reservar/' + b.dataset.id));
+const WHO = { solo: ['Solo', 'masaje', 'Para vos'], amigas: ['Con amigas', 'terraza', 'Para ir con amigas'], pareja: ['En pareja', 'pulido', 'Para ir en pareja'] };
+const photo = (v, cls = '') => v.img ? `<img class="${cls}" src="${pic(v.img)}" alt="" loading="lazy">` : `<span class="noimg ${cls}" aria-hidden="true">${h(v.name)}</span>`;
+function home() {
+  const { biz, services } = S.info, promos = services.filter(s => s.promo);
+  app.innerHTML = banner() + `<header class="top"><b>${h(biz.name)}</b><a href="#/panel">Entrar al panel</a></header>
+  <h1 class="ask">¿Cómo venís?</h1>
+  <div class="bands">${Object.entries(WHO).map(([k, [t, i]]) => `<button class="band" data-w="${k}" aria-pressed="${S.who === k}"><img src="${pic(k, i)}" alt=""><span>${t}</span></button>`).join('')}</div>
+  ${promos.length ? `<section class="promos"><h2>Promos</h2><div class="rail">${promos.map(s => `<button class="promo" data-id="${h(s.id)}">${photo(s)}<span class="when">${h(s.promo)}</span><span class="pt"><strong>${h(s.name)}</strong><span class="big">${money(s.price)}</span>${s.was > s.price ? `<s>${money(s.was)}</s>` : ''}</span></button>`).join('')}</div></section>` : ''}
+  <main class="wrap" id="lista"></main>
+  <footer><p>${h(biz.name)}</p>${h(biz.address)}</footer>`;
+  $$('.band').forEach(b => b.onclick = () => { S.who = S.who === b.dataset.w ? '' : b.dataset.w; $$('.band').forEach(x => x.setAttribute('aria-pressed', x.dataset.w === S.who)); list(); if (S.who) $('#lista').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); });
+  $$('.promo').forEach(b => b.onclick = () => go('#/reservar/' + b.dataset.id)); list();
 }
+function list() {
+  const w = S.who, all = S.info.services, sel = !w ? all : all.filter(s => (s.people === 2) === (w !== 'solo')), cats = [...new Set(sel.map(s => s.category))];
+  $('#lista').innerHTML = `<div class="lh"><h2>${w ? WHO[w][2] : 'Todos los servicios'}</h2>${w ? '<button class="link" id="todos">Ver todos</button>' : ''}</div>` +
+    cats.map(c => `<section class="cat"><h3>${h(c)}</h3>${sel.filter(s => s.category === c).map(s => `<button class="svc" data-id="${h(s.id)}">${photo(s)}<span class="tx"><strong>${h(s.name)}</strong><span>${h(s.descr)}</span><span class="meta"><b>${money(s.price)}</b> ${s.duration} minutos</span></span></button>`).join('')}</section>`).join('') +
+    (w && w !== 'solo' ? '<p class="muted tip">¿Prefieren algo distinto cada una? Reserven un turno por persona desde todos los servicios.</p>' : '');
+  if (w === 'pareja' && $('.tip')) $('.tip').textContent = '¿Prefieren algo distinto cada uno? Reserven un turno por persona desde todos los servicios.';
+  $$('.svc').forEach(b => b.onclick = () => go('#/reservar/' + b.dataset.id)); if ($('#todos')) $('#todos').onclick = () => { S.who = ''; $$('.band').forEach(x => x.setAttribute('aria-pressed', false)); list(); };
+}
+const total = () => S.svc.price ? money(S.svc.price + (S.extra ? S.svc.extra.price : 0)) : S.extra ? 'A consultar' : money(0);
 async function booking(id) {
   S.svc = S.info.services.find(s => s.id === id); if (!S.svc) return go('#/');
-  S.pro = ''; S.date = ''; S.s = null; scrollTo(0, 0);
+  S.pro = ''; S.date = ''; S.s = null; S.extra = false; scrollTo(0, 0);
   const v = S.svc, pros = S.info.pros.filter(p => p.services.includes(id));
-  app.innerHTML = banner() + `<main class="wrap"><div class="bar"><button class="back" aria-label="Volver">←</button><h2>Elegí tu horario</h2></div>
-  <div class="pick"><div><b>${h(v.name)}</b><br><span>${v.duration} minutos</span></div><b>${price(v)}</b></div>
-  ${!v.staff ? '<p class="muted" style="margin-bottom:20px">No necesita terapeuta: reservás el espacio.</p>' : v.staff === 2 ? '<p class="muted">Para este servicio buscamos dos terapeutas libres a la vez.</p>' : `<h3>¿Con quién?</h3><div class="pros"><button class="pro" data-p="" aria-pressed="true"><span class="av" style="background:var(--soft)">✓</span><span>Cualquiera<small>Más horarios</small></span></button>${pros.map(p => `<button class="pro" data-p="${h(p.id)}" aria-pressed="false">${av(p.name, p.color)}<span>${h(p.name)}<small>${h(p.title)}</small></span></button>`).join('')}</div>`}
-  <h3>¿Qué día?</h3><div id="dd"></div><footer></footer></main>`;
+  app.innerHTML = banner() + `<div class="cover">${photo(v)}<button class="back" aria-label="Volver">←</button><h1>${h(v.name)}</h1></div>
+  <main class="wrap book"><p class="lead">${h(v.descr)}</p><p class="facts"><b>${v.duration}</b> minutos${v.people === 2 ? ', para dos personas' : ''} <span class="pr">${price(v)}</span></p>
+  ${v.extra ? `<label class="extra"><input type="checkbox" id="ex"><span><strong>Sumale ${h(v.extra.name.toLowerCase())}</strong>${v.extra.duration} minutos, justo antes o después del turno</span><b>+ ${money(v.extra.price)}</b></label>` : ''}
+  ${!v.staff ? '' : v.staff === 2 ? '<p class="muted">Buscamos dos terapeutas libres a la vez.</p>' : `<h2>¿Con quién?</h2><div class="pros"><button class="pro" data-p="" aria-pressed="true"><span>Cualquiera<small>Más horarios</small></span></button>${pros.map(p => `<button class="pro" data-p="${h(p.id)}" aria-pressed="false">${av(p.name, p.color)}<span>${h(p.name)}<small>${h(p.title)}</small></span></button>`).join('')}</div>`}
+  <h2>¿Cuándo?</h2><div id="dd"></div></main><div class="bar" id="bar"></div>`;
   $('.back').onclick = () => go('#/');
+  if ($('#ex')) $('#ex').onchange = e => { S.extra = e.target.checked; loadDays(); };
   $$('.pro').forEach(b => b.onclick = () => { S.pro = b.dataset.p; $$('.pro').forEach(x => x.setAttribute('aria-pressed', x === b)); loadDays(); });
   loadDays();
 }
+let dayTurn = 0;
 async function loadDays() {
-  const box = $('#dd'), key = S.pro; box.innerHTML = '<p class="muted" style="padding:14px 0">Buscando horarios…</p>';
-  try { const r = await api(`/api/days?service=${encodeURIComponent(S.svc.id)}&pro=${encodeURIComponent(S.pro)}`); if (key !== S.pro || !box.isConnected) return; S.days = r.days; } catch (e) { box.innerHTML = `<p class="err">${h(e.message)}</p>`; return; }
-  const ok = S.days.find(d => d.date === S.date && d.slots.length) || S.days.find(d => d.slots.length); S.date = ok ? ok.date : ''; S.s = null; paintDays();
+  const box = $('#dd'), t = ++dayTurn; if (!box) return; if (!S.days.length || !box.innerHTML) box.innerHTML = '<p class="muted">Buscando horarios…</p>'; else box.classList.add('wait');
+  try { const r = await api(`/api/days?service=${encodeURIComponent(S.svc.id)}&pro=${encodeURIComponent(S.pro)}${S.extra ? '&extra=1' : ''}`); if (t !== dayTurn || !box.isConnected) return; S.days = r.days; } catch (e) { if (t === dayTurn) box.innerHTML = `<p class="err">${h(e.message)}</p>`; return; }
+  box.classList.remove('wait');
+  const ok = S.days.find(d => d.date === S.date && d.slots.length) || S.days.find(d => d.slots.length); S.date = ok ? ok.date : ''; if (!ok || !ok.slots.includes(S.s)) S.s = null; paintDays();
 }
 function paintDays() {
   const box = $('#dd'), sc = $('.days')?.scrollLeft || 0, day = S.days.find(d => d.date === S.date);
-  const grp = (t, a) => a.length ? `<h3>${t}</h3><div class="slots">${a.map(s => `<button class="slot" data-s="${s}">${hm(s)}</button>`).join('')}</div>` : '';
+  const grp = (t, a) => a.length ? `<h3>${t}</h3><div class="slots">${a.map(s => `<button class="slot" data-s="${s}" aria-pressed="${s === S.s}">${hm(s)}</button>`).join('')}</div>` : '';
   box.innerHTML = `<div class="days">${S.days.map(d => `<button class="day" data-d="${d.date}" aria-label="${long(d.date)}${d.slots.length ? '' : ', sin lugar'}" aria-pressed="${d.date === S.date}" ${d.slots.length ? '' : 'disabled'}>${fmt(d.date, { weekday: 'short' }).replace('.', '')}<b>${+d.date.slice(8)}</b>${fmt(d.date, { month: 'short' }).replace('.', '')}</button>`).join('')}</div>` +
-    (day ? `<p class="muted" style="margin-bottom:14px">${long(S.date)}</p>` + grp('Mañana', day.slots.filter(s => s < 780)) + grp('Tarde', day.slots.filter(s => s >= 780)) : '<p>No quedan horarios en las próximas cuatro semanas. Probá con otra terapeuta.</p>');
+    (day ? grp('Mañana', day.slots.filter(s => s < 780)) + grp('Tarde', day.slots.filter(s => s >= 780)) : `<p>No quedan horarios en las próximas cuatro semanas. ${S.extra ? 'Probá sin el agregado.' : S.pro ? 'Probá con otra terapeuta.' : 'Escribile al spa.'}</p>`);
   $('.days').scrollLeft = sc;
-  $$('.day').forEach(b => b.onclick = () => { S.date = b.dataset.d; paintDays(); });
-  $$('.slot').forEach(b => b.onclick = () => { S.s = +b.dataset.s; confirmar(); });
+  $$('.day').forEach(b => b.onclick = () => { S.date = b.dataset.d; S.s = null; paintDays(); });
+  $$('.slot').forEach(b => b.onclick = () => { S.s = +b.dataset.s; $$('.slot').forEach(x => x.setAttribute('aria-pressed', x === b)); paintBar(); });
+  paintBar();
+}
+function paintBar() {
+  $('#bar').innerHTML = `<div><b>${S.s == null ? 'Elegí un horario' : `${long(S.date).replace(/ de \S+$/, '')}, ${hm(S.s)}`}</b><span>${S.extra ? h(S.svc.name) + ' y ' + h(S.svc.extra.name.toLowerCase()) + ': ' : ''}${total()}</span></div><button class="cta" ${S.s == null ? 'disabled' : ''}>Continuar</button>`;
+  $('#bar .cta').onclick = confirmar;
 }
 function confirmar() {
-  const pro = S.info.pros.find(p => p.id === S.pro);
-  open('Confirmá tu turno', `<dl><dt>Servicio</dt><dd>${h(S.svc.name)}</dd><dt>Día</dt><dd>${long(S.date)}</dd><dt>Hora</dt><dd>${hm(S.s)} a ${hm(S.s + S.svc.duration)}</dd>${pro ? `<dt>Con</dt><dd>${h(pro.name)}</dd>` : ''}<dt>Precio</dt><dd>${money(S.svc.price)}</dd></dl>
-  <form><label for="n">Nombre</label><input id="n" name="name" autocomplete="name" maxlength="60" required><label for="t">WhatsApp</label><input id="t" name="phone" type="tel" autocomplete="tel" maxlength="25" placeholder="11 5555 5555" required><label for="o">Algo que debamos saber <small>(opcional)</small></label><textarea id="o" name="note" rows="2" maxlength="300"></textarea><p class="err" role="alert"></p><button class="btn full">Reservar</button></form>`);
-  form($('form', dlg), async v => { try { const r = await api('/api/bookings', { ...v, service: S.svc.id, pro: S.pro, date: S.date, s: S.s }); close(); S.fresh = true; go('#/turno/' + r.booking.token); } catch (e) { loadDays(); throw e; } });
+  const pro = S.info.pros.find(p => p.id === S.pro), v = S.svc;
+  open('Confirmá tu turno', `<p class="sum"><b>${long(S.date)}, ${hm(S.s)}</b>${h(v.name)}${S.extra ? ' y ' + h(v.extra.name.toLowerCase()) : ''}${pro ? ' con ' + h(pro.name) : ''}<br>${total()}</p>
+  <form><label for="n">Nombre</label><input id="n" name="name" autocomplete="name" maxlength="60" required><label for="t">WhatsApp</label><input id="t" name="phone" type="tel" autocomplete="tel" maxlength="25" placeholder="11 5555 5555" required><label for="o">Algo que debamos saber <small>(opcional)</small></label><textarea id="o" name="note" rows="2" maxlength="300"></textarea><p class="err" role="alert"></p><button class="cta full">Reservar</button></form>`);
+  form($('form', dlg), async f => { try { const r = await api('/api/bookings', { ...f, service: v.id, pro: S.pro, extra: S.extra, date: S.date, s: S.s }); close(); S.fresh = true; go('#/turno/' + r.booking.token); } catch (e) { loadDays(); throw e; } });
+}
+function ics(b) {
+  const at = m => b.date.replace(/-/g, '') + 'T' + hm(m).replace(':', '') + '00', esc = t => t.replace(/([,;\\])/g, '\\$1'), all = [b, ...b.extras];
+  const u = new Date(); return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Zenix AR//Turnos//ES', 'BEGIN:VEVENT', 'UID:' + b.code + b.date + '@agendamiturno', 'DTSTAMP:' + u.toISOString().replace(/[-:]|\.\d+/g, ''), 'DTSTART;TZID=America/Argentina/Buenos_Aires:' + at(Math.min(...all.map(x => x.s))), 'DTEND;TZID=America/Argentina/Buenos_Aires:' + at(Math.max(...all.map(x => x.e))), 'SUMMARY:' + esc(all.map(x => x.service).join(' y ') + ' en ' + S.info.biz.name), 'LOCATION:' + esc(S.info.biz.address), 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
 }
 async function ticket(token) {
   let b; try { b = (await api('/api/booking?token=' + encodeURIComponent(token))).booking; } catch (e) { app.innerHTML = `<main class="wrap"><div class="box"><h2>${h(e.message)}</h2><p style="margin-top:14px"><a class="btn" href="#/">Ir al inicio</a></p></div></main>`; return; }
-  const off = b.status === 'cancel'; scrollTo(0, 0);
-  app.innerHTML = banner() + `<main class="wrap" style="padding-top:26px"><h1>${off ? 'Turno cancelado' : S.fresh ? '¡Listo, te esperamos!' : 'Tu turno'}</h1><div class="box" style="margin-top:22px"><dl><dt>Código</dt><dd>${h(b.code)}</dd><dt>Servicio</dt><dd>${h(b.service)}</dd><dt>Día</dt><dd>${long(b.date)}</dd><dt>Hora</dt><dd>${hm(b.s)} a ${hm(b.e)}</dd>${b.pro ? `<dt>Con</dt><dd>${h(b.pro)}${b.pro2 ? ' y ' + h(b.pro2) : ''}</dd>` : ''}<dt>Precio</dt><dd>${money(b.price)}</dd></dl></div>
-  <div class="acts">${S.info.demo && !off ? '<a class="btn full" href="#/panel">Ver cómo quedó en el panel</a>' : ''}<a class="btn alt full" href="#/">${off ? 'Reservar otro turno' : 'Volver al inicio'}</a>${b.status === 'ok' ? '<button class="btn warn full" id="c">Cancelar turno</button>' : ''}</div></main>`;
+  const off = b.status === 'cancel', plan = [{ s: b.s, e: b.e, service: b.service, who: b.pro ? 'Con ' + b.pro + (b.pro2 ? ' y ' + b.pro2 : '') : '' }, ...b.extras].sort((x, y) => x.s - y.s), sum = b.price ? money(b.price + b.extras.reduce((t, x) => t + x.price, 0)) : 'Precio a consultar'; scrollTo(0, 0);
+  app.innerHTML = banner() + `<main class="tk ${off ? 'off' : ''}"><div class="wrap"><h1>${off ? 'Turno cancelado' : S.fresh ? 'Listo, te esperamos' : 'Tu turno'}</h1><p class="tkd">${long(b.date)}</p>
+  <ol class="plan">${plan.map(x => `<li><time>${hm(x.s)}</time><div><strong>${h(x.service)}</strong>${x.who ? h(x.who) + ', ' : ''}hasta las ${hm(x.e)}</div></li>`).join('')}</ol>
+  <p class="tkf"><span>${sum}</span><span>Código ${h(b.code)}</span></p></div></main>
+  <div class="wrap acts" style="padding-bottom:50px">${S.info.demo && !off ? '<a class="btn full" href="#/panel">Ver cómo quedó en el panel</a>' : ''}${b.status === 'ok' ? '<button class="btn alt full" id="cal">Agregar al calendario</button>' : ''}<a class="btn alt full" href="#/">${off ? 'Reservar otro turno' : 'Volver al inicio'}</a>${b.status === 'ok' ? '<button class="link" id="c">Cancelar turno</button>' : ''}</div>`;
   S.fresh = false; S.seen = b.date; S.code = b.code;
-  if ($('#c')) $('#c').onclick = () => { open('¿Cancelar el turno?', '<p style="margin-top:10px">El horario queda libre para otra persona.</p><div class="acts"><button class="btn warn" id="y">Sí, cancelar</button><button class="btn alt" id="no">Mantener el turno</button></div>'); $('#no').onclick = close; $('#y').onclick = guard(async () => { await api('/api/booking/cancel', { token }); close(); ticket(token); }); };
+  if ($('#cal')) $('#cal').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics(b)], { type: 'text/calendar' })); a.download = 'turno.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  if ($('#c')) $('#c').onclick = () => { open('¿Cancelar el turno?', `<p style="margin-top:10px">${b.extras.length ? 'Se cancela todo y los horarios quedan libres.' : 'El horario queda libre para otra persona.'}</p><div class="acts"><button class="btn warn" id="y">Sí, cancelar</button><button class="btn alt" id="no">Mantener el turno</button></div>`); $('#no').onclick = close; $('#y').onclick = guard(async () => { await api('/api/booking/cancel', { token }); close(); ticket(token); }); };
 }
 
 // ---------- ingreso ----------
@@ -135,15 +166,15 @@ V.agenda = async () => {
       const off = byRoom || c.space ? '' : x ? `<div class="off" style="top:0;height:${y(x.s)}px"></div><div class="off" style="top:${y(x.e)}px;bottom:0"></div>` : '<div class="off" style="top:0;bottom:0"></div>';
       return `<section class="col"><header>${byRoom || c.space ? '' : `<span class="dot" style="background:${h(c.color)}"></span>`}${h(c.name)}</header><div class="lane" style="height:${H}px;--h:${60 * k}px">${off}${ev.map(b => { const col = !byRoom && b.pro2_id === c.id ? b.color2 : b.color; return `<div class="prep" style="top:${y(b.s)}px;height:${(b.busy - b.s) * k}px;background:${h(col)}"></div><button class="ev ${b.status}" data-b="${b.id}" style="top:${y(b.s) + 1}px;height:${(b.e - b.s) * k - 2}px;background:${h(col)}"><b>${h(b.client)}</b><span>${hm(b.s)}${byRoom && !b.pro ? '' : ', '}${byRoom ? h(b.pro) + (b.pro2 ? ' y ' + h(b.pro2) : '') : h(b.room)}</span><span>${h(b.service)}</span></button>`; }).join('')}${bl.map(b => { const s = Math.max(b.s, lo), e = Math.min(b.e, hi); return e > s ? `<button class="ev blk" data-k="${b.id}" style="top:${y(s)}px;height:${(e - s) * k - 2}px"><b>Bloqueado</b><span>${h(b.note)}</span></button>` : ''; }).join('')}${a.date === n.date && n.min > lo && n.min < hi ? `<div class="nowl" style="top:${y(n.min)}px"></div>` : ''}</div></section>`; }).join('')}</div></div>`;
   }
-  const mark = S.code && a.bookings.find(b => b.code === S.code), el = mark && $(`[data-b="${mark.id}"]`, g);
+  const mark = S.code && a.bookings.find(b => b.code === S.code && !b.parent), el = mark && $(`[data-b="${mark.id}"]`, g);
   if (el) { S.code = ''; el.classList.add('new'); el.scrollIntoView({ block: 'center', inline: 'center' }); }
-  $$('[data-b]', g).forEach(e => e.onclick = () => detail(a.bookings.find(b => b.id === e.dataset.b)));
+  $$('[data-b]', g).forEach(e => e.onclick = () => { const b = a.bookings.find(x => x.id === e.dataset.b); detail({ ...b, kin: a.bookings.filter(x => x.status !== 'cancel' && (x.parent === b.id || x.id === b.parent)) }); });
   $$('[data-k]', g).forEach(e => e.onclick = () => { const b = a.blocks.find(x => x.id === e.dataset.k); open('Horario bloqueado', `<p style="margin-top:10px">${hm(b.s)} a ${hm(b.e)}${b.note ? ': ' + h(b.note) : ''}</p><div class="acts"><button class="btn warn" id="q">Quitar bloqueo</button></div>`); $('#q').onclick = guard(async () => { await api('/api/panel/blocks/' + b.id, null, 'DELETE'); close(); V.agenda(); }); });
 };
 function detail(b) {
   let d = b.phone.replace(/\D/g, '').replace(/^0/, ''); if (d.length === 10) d = '549' + d;
   const msg = `Hola ${b.client}, te recordamos tu turno de ${b.service} en ${S.info.biz.name}: ${long(b.date)} a las ${hm(b.s)}.`;
-  open(h(b.client), `<dl><dt>Estado</dt><dd>${ST[b.status]}</dd><dt>Servicio</dt><dd>${h(b.service)}</dd><dt>Día</dt><dd>${long(b.date)}</dd><dt>Hora</dt><dd>${hm(b.s)} a ${hm(b.e)}${b.busy > b.e ? `, preparación hasta ${hm(b.busy)}` : ''}</dd>${b.pro ? `<dt>Con</dt><dd>${h(b.pro)}${b.pro2 ? ' y ' + h(b.pro2) : ''}</dd>` : ''}<dt>Lugar</dt><dd>${h(b.room)}</dd><dt>Teléfono</dt><dd>${h(b.phone)}</dd><dt>Precio</dt><dd>${money(b.price)}</dd><dt>Código</dt><dd>${h(b.code)}</dd>${b.note ? `<dt>Nota</dt><dd>${h(b.note)}</dd>` : ''}</dl>
+  open(h(b.client), `<dl><dt>Estado</dt><dd>${ST[b.status]}</dd><dt>Servicio</dt><dd>${h(b.service)}</dd><dt>Día</dt><dd>${long(b.date)}</dd><dt>Hora</dt><dd>${hm(b.s)} a ${hm(b.e)}${b.busy > b.e ? `, preparación hasta ${hm(b.busy)}` : ''}</dd>${b.pro ? `<dt>Con</dt><dd>${h(b.pro)}${b.pro2 ? ' y ' + h(b.pro2) : ''}</dd>` : ''}<dt>Lugar</dt><dd>${h(b.room)}</dd><dt>Teléfono</dt><dd>${h(b.phone)}</dd><dt>Precio</dt><dd>${money(b.price)}</dd><dt>Código</dt><dd>${h(b.code)}</dd>${(b.kin || []).map(x => `<dt>${x.parent ? 'Agregado' : 'Va con'}</dt><dd>${h(x.service)}, ${hm(x.s)}</dd>`).join('')}${b.note ? `<dt>Nota</dt><dd>${h(b.note)}</dd>` : ''}</dl>
   <div class="acts">${b.status === 'ok' ? '<button class="btn" data-st="done">Marcar como atendido</button><button class="btn alt" id="mv">Cambiar día u horario</button>' : ''}${b.status !== 'cancel' ? `<a class="btn alt" target="_blank" rel="noopener" href="https://wa.me/${d}?text=${encodeURIComponent(msg)}">Recordar por WhatsApp</a>` : ''}${b.status === 'ok' ? '<div class="two"><button class="btn warn" data-st="noshow">No vino</button><button class="btn warn" data-st="cancel">Cancelar</button></div>' : ''}${['done', 'noshow'].includes(b.status) ? '<button class="btn alt" data-st="ok">Volver a confirmado</button>' : ''}</div>`);
   $$('[data-st]', dlg).forEach(x => { x.onclick = guard(async () => { if (x.dataset.st === 'cancel' && !x.dataset.sure) { x.dataset.sure = 1; x.textContent = 'Sí, cancelar'; return; } await api(`/api/panel/bookings/${b.id}/status`, { status: x.dataset.st }); close(); toast('Turno actualizado'); V.agenda(); }); });
   if ($('#mv')) $('#mv').onclick = () => editor(b);
@@ -175,7 +206,7 @@ V.equipo = async () => {
 const checks = (list, on, name) => list.map(x => `<label class="check"><input type="checkbox" data-c="${name}" value="${h(x.id)}" ${on.includes(x.id) ? 'checked' : ''}>${h(x.name)}</label>`).join('');
 const checked = n => $$(`[data-c=${n}]:checked`, dlg).map(x => x.value);
 function proForm(p) {
-  open(p ? h(p.name) : 'Agregar profesional', `<form><label for="n">Nombre</label><input id="n" name="name" maxlength="60" value="${h(p?.name)}" required><label for="ti">Especialidad</label><input id="ti" name="title" maxlength="80" value="${h(p?.title)}"><label for="em">Correo para entrar${p && !p.account ? ' <small>(crea su cuenta)</small>' : ''}</label><input id="em" name="email" type="email" maxlength="120" autocomplete="off" value="${h(p?.account?.email)}" ${p && !p.account ? '' : 'required'}><label>Servicios que hace</label>${checks(S.base.services, p?.services || [], 's')}<p class="err" role="alert"></p><button class="btn full" type="submit">${p ? 'Guardar' : 'Crear cuenta'}</button></form>
+  open(p ? h(p.name) : 'Agregar profesional', `<form><label for="n">Nombre</label><input id="n" name="name" maxlength="60" value="${h(p?.name)}" required><label for="ti">Especialidad</label><input id="ti" name="title" maxlength="80" value="${h(p?.title)}"><label for="em">Correo para entrar${p && !p.account ? ' <small>(crea su cuenta)</small>' : ''}</label><input id="em" name="email" type="email" maxlength="120" autocomplete="off" value="${h(p?.account?.email)}" ${p && !p.account ? '' : 'required'}><label>Servicios que hace</label>${checks(S.base.services.filter(x => x.staff), p?.services || [], 's')}<p class="err" role="alert"></p><button class="btn full" type="submit">${p ? 'Guardar' : 'Crear cuenta'}</button></form>
   ${p ? `<div class="acts"><button class="btn alt" id="ho">Horarios de trabajo</button><button class="btn alt" id="bk">Bloquear un horario</button>${p.account ? '<button class="btn alt" id="rs">Darle otra contraseña temporal</button>' : ''}<button class="btn ${p.active ? 'warn' : 'alt'}" id="ac">${p.active ? 'Desactivar' : 'Activar'}</button></div>` : ''}`);
   form($('form', dlg), async v => { const r = await api('/api/panel/pros', { ...v, id: p?.id, services: checked('s') }); await reload(); if (r.tempPassword) passCard(v.name, r); else { close(); toast('Cambios guardados'); } });
   if (!p) return;
@@ -190,8 +221,8 @@ function passCard(name, r) {
 }
 V.servicios = async () => { $('#v').innerHTML = `<div class="nav"><h2>Servicios</h2></div><button class="btn" id="add">Agregar servicio</button>${S.base.services.map(s => `<button class="item ${s.active ? '' : 'dim'}" data-s="${h(s.id)}"><div><b>${h(s.name)}</b><small>${s.duration} min y ${s.buffer} de preparación${s.staff === 2 ? ', dos terapeutas' : s.staff ? '' : ', sin terapeuta'}<br>${s.rooms.map(r => h(S.base.rooms.find(x => x.id === r)?.name)).join(', ') || 'Sin box asignado'}</small></div><span class="st">${s.active ? money(s.price) : 'Oculto'}</span></button>`).join('')}`; $('#add').onclick = () => svcForm(); $$('[data-s]').forEach(b => b.onclick = () => svcForm(S.base.services.find(s => s.id === b.dataset.s))); };
 function svcForm(s) {
-  open(s ? h(s.name) : 'Agregar servicio', `<form><label for="n">Nombre</label><input id="n" name="name" maxlength="80" value="${h(s?.name)}" required><label for="ca">Categoría</label><input id="ca" name="category" maxlength="40" list="cl" value="${h(s?.category)}" required><datalist id="cl">${[...new Set(S.base.services.map(x => x.category))].map(c => `<option value="${h(c)}">`).join('')}</datalist><label for="de">Descripción</label><textarea id="de" name="descr" rows="2" maxlength="240">${h(s?.descr)}</textarea><div class="two"><div><label for="du">Duración (min)</label><input id="du" name="duration" type="number" min="10" max="480" step="5" value="${s?.duration ?? 60}" required></div><div><label for="bu">Preparación (min)</label><input id="bu" name="buffer" type="number" min="0" max="120" step="5" value="${s?.buffer ?? 15}" required></div><div><label for="pr">Precio <small>(0: a consultar)</small></label><input id="pr" name="price" type="number" min="0" step="1" value="${s?.price ?? ''}" required></div><div><label for="st">Terapeutas</label><select id="st" name="staff"><option value="1">Una</option><option value="0" ${s?.staff === 0 ? 'selected' : ''}>Ninguna</option><option value="2" ${s?.staff === 2 ? 'selected' : ''}>Dos a la vez</option></select></div></div><label for="wa">Precio anterior <small>(opcional, se muestra tachado)</small></label><input id="wa" name="was" type="number" min="0" step="1" value="${s?.was || ''}"><label for="pm">Texto de promo <small>(opcional, aparece primero)</small></label><input id="pm" name="promo" maxlength="60" value="${h(s?.promo)}"><label>Box donde se puede hacer</label>${checks(S.base.rooms, s?.rooms || [], 'r')}<label class="check" style="margin-top:12px"><input type="checkbox" id="on" ${!s || s.active ? 'checked' : ''}>Mostrar para reservar</label><p class="err" role="alert"></p><button class="btn full" type="submit">Guardar</button></form>`);
-  form($('form', dlg), async v => { await api('/api/panel/services', { ...v, id: s?.id, duration: +v.duration, buffer: +v.buffer, price: +v.price, was: +v.was || 0, staff: +v.staff, rooms: checked('r'), active: $('#on').checked }); close(); reload(s ? 'Servicio guardado' : 'Servicio creado. Asignalo a una profesional en Equipo'); });
+  open(s ? h(s.name) : 'Agregar servicio', `<form><label for="n">Nombre</label><input id="n" name="name" maxlength="80" value="${h(s?.name)}" required><label for="ca">Categoría</label><input id="ca" name="category" maxlength="40" list="cl" value="${h(s?.category)}" required><datalist id="cl">${[...new Set(S.base.services.map(x => x.category))].map(c => `<option value="${h(c)}">`).join('')}</datalist><label for="de">Descripción</label><textarea id="de" name="descr" rows="2" maxlength="240">${h(s?.descr)}</textarea><div class="two"><div><label for="du">Duración (min)</label><input id="du" name="duration" type="number" min="10" max="480" step="5" value="${s?.duration ?? 60}" required></div><div><label for="bu">Preparación (min)</label><input id="bu" name="buffer" type="number" min="0" max="120" step="5" value="${s?.buffer ?? 15}" required></div><div><label for="pr">Precio <small>(0: a consultar)</small></label><input id="pr" name="price" type="number" min="0" step="1" value="${s?.price ?? ''}" required></div><div><label for="st">Terapeutas</label><select id="st" name="staff"><option value="1">Una</option><option value="0" ${s?.staff === 0 ? 'selected' : ''}>Ninguna</option><option value="2" ${s?.staff === 2 ? 'selected' : ''}>Dos a la vez</option></select></div></div><label for="wa">Precio anterior <small>(opcional, se muestra tachado)</small></label><input id="wa" name="was" type="number" min="0" step="1" value="${s?.was || ''}"><label for="pm">Texto de promo <small>(opcional, aparece primero)</small></label><input id="pm" name="promo" maxlength="60" value="${h(s?.promo)}"><div class="two"><div><label for="pe">Personas</label><select id="pe" name="people"><option value="1">Una</option><option value="2" ${s?.people === 2 ? 'selected' : ''}>Dos</option></select></div><div><label for="xp">Precio sumado</label><input id="xp" name="extra_price" type="number" min="0" value="${s?.extra_price || ''}"></div></div><label for="xt">Se le puede sumar</label><select id="xt" name="extra"><option value="">Nada</option>${S.base.services.filter(x => !x.staff && x.id !== s?.id).map(x => `<option value="${h(x.id)}" ${s?.extra === x.id ? 'selected' : ''}>${h(x.name)}</option>`).join('')}</select><label>Box donde se puede hacer</label>${checks(S.base.rooms, s?.rooms || [], 'r')}<label class="check" style="margin-top:12px"><input type="checkbox" id="on" ${!s || s.active ? 'checked' : ''}>Mostrar para reservar</label><p class="err" role="alert"></p><button class="btn full" type="submit">Guardar</button></form>`);
+  form($('form', dlg), async v => { await api('/api/panel/services', { ...v, id: s?.id, duration: +v.duration, buffer: +v.buffer, price: +v.price, was: +v.was || 0, staff: +v.staff, people: +v.people, extra_price: +v.extra_price || 0, rooms: checked('r'), active: $('#on').checked }); close(); reload(s ? 'Servicio guardado' : 'Servicio creado. Asignalo a una profesional en Equipo'); });
 }
 V.box = async () => { $('#v').innerHTML = `<div class="nav"><h2>Box</h2></div><button class="btn" id="add">Agregar box</button>${S.base.rooms.map(r => `<button class="item ${r.active ? '' : 'dim'}" data-r="${h(r.id)}"><div><b>${h(r.name)}</b><small>${h(r.note)}<br>${S.base.services.filter(s => s.rooms.includes(r.id)).map(s => h(s.name)).join(', ') || 'Todavía sin servicios'}</small></div><span class="st">${r.active ? '' : 'Fuera de uso'}</span></button>`).join('')}`; $('#add').onclick = () => roomForm(); $$('[data-r]').forEach(b => b.onclick = () => roomForm(S.base.rooms.find(r => r.id === b.dataset.r))); };
 function roomForm(r) {

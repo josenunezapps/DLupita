@@ -89,10 +89,17 @@ function options(w, svc, d, s, pro, skip) {
   const rooms = roomsFor(w, svc, d, s, b, skip);
   return rooms.length ? { pros, rooms } : null;
 }
-function slotsOf(w, svc, d, pro, minStart, skip) {
+// Agregado (p. ej. sauna): se busca lugar pegado al turno, primero después y si no antes, con hasta 30 minutos de espera.
+function extraFor(w, x, d, s, e, floor, skip) {
+  const t = []; for (let k = 0; k <= 30; k += 5) t.push(e + k); for (let k = 0; k <= 30; k += 5) t.push(s - x.duration - k);
+  for (const a of t) { if (a < floor || a < 0) continue; const o = options(w, x, d, a, '', skip); if (o) return { s: a, e: a + x.duration, busy: a + x.duration + x.buffer, room_id: o.rooms[0].id }; }
+  return null;
+}
+async function extraOf(env, svc) { return svc.extra ? await one(env, 'SELECT * FROM spa_services WHERE id=? AND active=1 AND staff=0', svc.extra) : null; }
+function slotsOf(w, svc, d, pro, minStart, skip, x, xskip) {
   const hs = w.hours.filter(h => h.dow === dow(d) && w.pros.some(p => p.id === h.pro_id)); if (!hs.length) return [];
   const from = Math.ceil(Math.min(...hs.map(h => h.s)) / PASO) * PASO, to = Math.max(...hs.map(h => h.e)), out = [];
-  for (let s = from; s + svc.duration <= to; s += PASO) if (s >= minStart && options(w, svc, d, s, pro, skip)) out.push(s);
+  for (let s = from; s + svc.duration <= to; s += PASO) if (s >= minStart && options(w, svc, d, s, pro, skip) && (!x || extraFor(w, x, d, s, s + svc.duration, minStart, xskip))) out.push(s);
   return out;
 }
 const minStart = (d, client) => { const n = now(); return d < n.date ? (client ? 1e4 : 0) : d === n.date && client ? n.min + ANTICIPO : 0; };
@@ -105,7 +112,7 @@ function lockStmt(env, ref, date, s, e, owner) {
 const isClash = e => /UNIQUE|constraint/i.test(String(e && (e.message || e)) + String(e?.cause?.message || ''));
 
 // Reserva o mueve un turno. Todo entra en un solo batch: o quedan terapeuta(s) y box, o no queda nada.
-async function place(env, svc, { date, s, pro, client, skip, old }, build) {
+async function place(env, svc, { date, s, pro, client, skip, old, extra, xskip }, build) {
   if (!isDate(date)) bad('Elegí un día.');
   s = int(s, 0, 1435, 'el horario'); if (s % 5) bad('Revisá el horario.');
   const n = now(); if (date > addDays(n.date, client ? DIAS - 1 : 365)) bad('Esa fecha está muy lejos.');
@@ -115,8 +122,10 @@ async function place(env, svc, { date, s, pro, client, skip, old }, build) {
     if (!o) break;
     const b = { date, s, e: s + svc.duration, busy: s + svc.duration + svc.buffer, pro_id: o.pros[0]?.id || '', pro2_id: svc.staff === 2 ? o.pros[1].id : '', room_id: o.rooms[0].id };
     if (old && b.pro_id !== old.pro_id && b.pro2_id !== old.pro_id && o.pros.some(p => p.id === old.pro_id) && svc.staff === 1) b.pro_id = old.pro_id;
-    const id = skip || uid();
-    const st = [q(env, 'DELETE FROM spa_locks WHERE owner=?', id), ...[['p:', b.pro_id], ['p:', b.pro2_id], ['r:', b.room_id]].filter(x => x[1]).map(([k, r]) => lockStmt(env, k + r, date, s, b.busy, id)), build(id, b)];
+    const x = extra ? extraFor(w, extra, date, s, b.e, minStart(date, client), xskip) : null; if (extra && !x) break;
+    const id = skip || uid(), xid = xskip || uid();
+    const st = [q(env, 'DELETE FROM spa_locks WHERE owner=?', id), ...[['p:', b.pro_id], ['p:', b.pro2_id], ['r:', b.room_id]].filter(x => x[1]).map(([k, r]) => lockStmt(env, k + r, date, s, b.busy, id)),
+      ...(x ? [q(env, 'DELETE FROM spa_locks WHERE owner=?', xid), lockStmt(env, 'r:' + x.room_id, date, x.s, x.busy, xid)] : []), ...build(id, b, xid, x)];
     try { await env.DB.batch(st); return id; } catch (e) { if (!isClash(e)) throw e; }
   }
   bad('Ese horario se acaba de ocupar. Elegí otro.', 409);
@@ -141,12 +150,16 @@ export async function createBooking(env, svc, a) {
   const token = uid(16), code = [...crypto.getRandomValues(new Uint8Array(5))].map(x => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[x % 31]).join('');
   const client = txt(a.name, 60, 'el nombre'), phone = txt(a.phone, 25, 'el teléfono');
   const digits = phone.replace(/\D/g, ''); if (digits.length < 8 || digits.length > 15) bad('Revisá el teléfono: poné el número con característica.');
-  await place(env, svc, a, (id, b) => q(env, 'INSERT INTO spa_bookings(id,code,token,date,s,e,busy,service_id,pro_id,pro2_id,room_id,client,phone,note,price,origin) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-    id, code, token, b.date, b.s, b.e, b.busy, svc.id, b.pro_id, b.pro2_id, b.room_id, client, phone, txt(a.note, 300), svc.price, a.origin || 'web'));
+  const extra = a.extra ? await extraOf(env, svc) || bad('Ese agregado ya no está disponible.', 409) : null;
+  const ins = (id, tk, b, v, price, parent) => q(env, 'INSERT INTO spa_bookings(id,code,token,date,s,e,busy,service_id,pro_id,pro2_id,room_id,client,phone,note,price,origin,parent) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    id, code, tk, a.date, b.s, b.e, b.busy, v.id, b.pro_id || '', b.pro2_id || '', b.room_id, client, phone, txt(a.note, 300), price, a.origin || 'web', parent);
+  await place(env, svc, { ...a, extra }, (id, b, xid, x) => [ins(id, token, b, svc, svc.price, ''), ...(x ? [ins(xid, uid(16), x, extra, svc.extra_price, id)] : [])]);
   return token;
 }
 const VISTA = `SELECT b.*, s.name service, s.staff, s.duration, COALESCE(p.name,'') pro, COALESCE(p.color,'#7A4B25') color, COALESCE(p2.name,'') pro2, COALESCE(p2.color,'') color2, r.name room
   FROM spa_bookings b JOIN spa_services s ON s.id=b.service_id LEFT JOIN spa_pros p ON p.id=b.pro_id LEFT JOIN spa_pros p2 ON p2.id=b.pro2_id JOIN spa_rooms r ON r.id=b.room_id`;
+const kids = (env, id) => all(env, VISTA + " WHERE b.parent=? AND b.status!='cancel' ORDER BY b.s", id);
+const clientView = async (env, b) => ({ ...forClient(b), extras: (await kids(env, b.id)).map(x => ({ service: x.service, s: x.s, e: x.e, price: x.price })) });
 const forClient = b => ({ code: b.code, token: b.token, date: b.date, s: b.s, e: b.e, service: b.service, pro: b.pro, pro2: b.pro2, price: b.price, status: b.status, client: b.client });
 
 // ---------- cuentas ----------
@@ -177,27 +190,27 @@ async function route({ method, path, query = {}, body = {}, token, ip = '-' }, e
 
   // público
   if (is('GET', '/api/info')) {
-    const [cfg, services, pros, ps] = await Promise.all([settings(env), all(env, 'SELECT id,name,category,descr,duration,price,staff,promo,was,img FROM spa_services WHERE active=1 AND id IN (SELECT service_id FROM spa_room_services) ORDER BY ord'), all(env, 'SELECT id,name,title,color FROM spa_pros WHERE active=1 ORDER BY ord'), all(env, 'SELECT * FROM spa_pro_services')]);
-    return { body: { biz: { name: cfg.name, address: cfg.address, phone: cfg.phone }, demo, today: n.date, services, pros: pros.map(p => ({ ...p, services: ps.filter(x => x.pro_id === p.id).map(x => x.service_id) })) } };
+    const [cfg, services, pros, ps] = await Promise.all([settings(env), all(env, 'SELECT id,name,category,descr,duration,price,staff,promo,was,img,people,extra,extra_price FROM spa_services WHERE active=1 AND id IN (SELECT service_id FROM spa_room_services) ORDER BY ord'), all(env, 'SELECT id,name,title,color FROM spa_pros WHERE active=1 ORDER BY ord'), all(env, 'SELECT * FROM spa_pro_services')]);
+    return { body: { biz: { name: cfg.name, address: cfg.address, phone: cfg.phone }, demo, today: n.date, services: services.map(({ extra, extra_price, ...v }) => { const x = extra && services.find(y => y.id === extra && !y.staff); return { ...v, extra: x ? { name: x.name, duration: x.duration, price: extra_price } : null }; }), pros: pros.map(p => ({ ...p, services: ps.filter(x => x.pro_id === p.id).map(x => x.service_id) })) } };
   }
   if (is('GET', '/api/days')) {
-    const svc = await getService(env, query.service), w = await world(env, n.date, addDays(n.date, DIAS - 1));
-    return { body: { days: Array.from({ length: DIAS }, (_, i) => { const d = addDays(n.date, i); return { date: d, slots: slotsOf(w, svc, d, query.pro || '', minStart(d, true)) }; }) } };
+    const svc = await getService(env, query.service), w = await world(env, n.date, addDays(n.date, DIAS - 1)), x = query.extra ? await extraOf(env, svc) : null;
+    return { body: { days: Array.from({ length: DIAS }, (_, i) => { const d = addDays(n.date, i); return { date: d, slots: slotsOf(w, svc, d, query.pro || '', minStart(d, true), '', x) }; }) } };
   }
   if (is('POST', '/api/bookings')) {
     await limit(env, 'book:' + ip, 12, 3600);
     const svc = await getService(env, body.service);
-    const t = await createBooking(env, svc, { date: body.date, s: body.s, pro: body.pro || '', name: body.name, phone: body.phone, note: body.note, client: true });
-    return { body: { booking: forClient(await one(env, VISTA + ' WHERE b.token=?', t)) } };
+    const t = await createBooking(env, svc, { date: body.date, s: body.s, pro: body.pro || '', name: body.name, phone: body.phone, note: body.note, extra: !!body.extra, client: true });
+    return { body: { booking: await clientView(env, await one(env, VISTA + ' WHERE b.token=?', t)) } };
   }
   if (is('GET', '/api/booking') || is('POST', '/api/booking/cancel')) {
     const b = await one(env, VISTA + ' WHERE b.token=?', String(query.token || body.token || '')) || bad('No encontramos ese turno.', 404);
     if (method === 'POST') {
       if (b.status !== 'ok') bad('Ese turno ya no se puede cancelar.', 409);
       if (b.date < n.date || (b.date === n.date && b.s <= n.min)) bad('El turno ya empezó. Escribile al spa.', 409);
-      await cancel(env, b.id); b.status = 'cancel';
+      const v = await clientView(env, b); await cancel(env, b.id); return { body: { booking: { ...v, status: 'cancel' } } };
     }
-    return { body: { booking: forClient(b) } };
+    return { body: { booking: await clientView(env, b) } };
   }
 
   // sesión
@@ -253,8 +266,9 @@ async function route({ method, path, query = {}, body = {}, token, ip = '-' }, e
     if (!isDate(query.date)) bad('Elegí un día.');
     const b = query.booking ? await own(env, query.booking, admin, mine) : null;
     const svc = b ? await one(env, 'SELECT * FROM spa_services WHERE id=?', b.service_id) : await getService(env, query.service);
+    const kid = b ? await one(env, "SELECT * FROM spa_bookings WHERE parent=? AND status!='cancel'", b.id) : null, x = kid ? await one(env, 'SELECT * FROM spa_services WHERE id=?', kid.service_id) : null;
     const w = await world(env, query.date, query.date);
-    return { body: { slots: slotsOf(w, svc, query.date, admin ? query.pro || '' : mine, minStart(query.date, false), b?.id) } };
+    return { body: { slots: slotsOf(w, svc, query.date, admin ? query.pro || '' : mine, minStart(query.date, false), b?.id, x, kid?.id) } };
   }
   if (is('POST', '/api/panel/bookings')) {
     const svc = await getService(env, body.service);
@@ -267,13 +281,15 @@ async function route({ method, path, query = {}, body = {}, token, ip = '-' }, e
     if (m[2] === 'status') {
       const st = body.status; if (!['ok', 'done', 'noshow', 'cancel'].includes(st)) bad('Estado inválido.');
       if (b.status === 'cancel') bad('Ese turno está cancelado. Cargá uno nuevo.', 409);
-      if (st === 'cancel') await cancel(env, b.id); else await q(env, 'UPDATE spa_bookings SET status=? WHERE id=?', st, b.id).run();
+      if (st === 'cancel') await cancel(env, b.id); else await q(env, "UPDATE spa_bookings SET status=? WHERE id=? OR (parent=? AND status!='cancel')", st, b.id, b.id).run();
       return { body: { ok: true } };
     }
     if (b.status !== 'ok') bad('Solo se puede mover un turno confirmado.', 409);
     const svc = await one(env, 'SELECT * FROM spa_services WHERE id=?', b.service_id);
-    await place(env, svc, { date: body.date, s: body.s, pro: admin ? body.pro || '' : mine, skip: b.id, old: b },
-      (id, x) => q(env, 'UPDATE spa_bookings SET date=?,s=?,e=?,busy=?,pro_id=?,pro2_id=?,room_id=? WHERE id=?', x.date, x.s, x.e, x.busy, x.pro_id, x.pro2_id, x.room_id, id));
+    const kid = await one(env, "SELECT * FROM spa_bookings WHERE parent=? AND status!='cancel'", b.id), xs = kid && await one(env, 'SELECT * FROM spa_services WHERE id=?', kid.service_id);
+    await place(env, svc, { date: body.date, s: body.s, pro: admin ? body.pro || '' : mine, skip: b.id, old: b, extra: xs, xskip: kid?.id },
+      (id, x, xid, k) => [q(env, 'UPDATE spa_bookings SET date=?,s=?,e=?,busy=?,pro_id=?,pro2_id=?,room_id=? WHERE id=?', x.date, x.s, x.e, x.busy, x.pro_id, x.pro2_id, x.room_id, id),
+        ...(k ? [q(env, 'UPDATE spa_bookings SET date=?,s=?,e=?,busy=?,room_id=? WHERE id=?', body.date, k.s, k.e, k.busy, k.room_id, xid)] : [])]);
     return { body: { ok: true } };
   }
   // bloqueos: la administradora bloquea a cualquiera o un box; la profesional, solo a sí misma
@@ -328,9 +344,10 @@ async function route({ method, path, query = {}, body = {}, token, ip = '-' }, e
   if (is('POST', '/api/panel/services')) {
     const isNew = !body.id, id = body.id ? String(body.id) : uid(); if (!isNew && !await one(env, 'SELECT id FROM spa_services WHERE id=?', id)) bad('No encontramos ese servicio.', 404);
     const rooms = await ids(body.rooms, 'rooms'), dur = int(body.duration, 10, 480, 'la duración'), buf = int(body.buffer, 0, 120, 'la preparación'); if (dur % 5 || buf % 5) bad('La duración y la preparación van de a 5 minutos.');
+    const extra = String(body.extra || ''); if (extra && (extra === id || !await one(env, 'SELECT id FROM spa_services WHERE id=? AND staff=0', extra))) bad('El agregado tiene que ser un servicio sin terapeuta.');
     if (body.active && !rooms.length) bad('Elegí al menos un box donde se pueda hacer.');
-    const v = [txt(body.name, 80, 'el nombre'), txt(body.category, 40, 'la categoría'), txt(body.descr, 240), dur, buf, int(body.price, 0, 99999999, 'el precio'), int(body.staff, 0, 2, 'cuántas terapeutas necesita'), txt(body.promo, 60), int(body.was || 0, 0, 99999999, 'el precio anterior'), body.active ? 1 : 0];
-    await env.DB.batch([isNew ? q(env, 'INSERT INTO spa_services(name,category,descr,duration,buffer,price,staff,promo,was,active,id,ord) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', ...v, id, await nextOrd('services')) : q(env, 'UPDATE spa_services SET name=?,category=?,descr=?,duration=?,buffer=?,price=?,staff=?,promo=?,was=?,active=? WHERE id=?', ...v, id),
+    const v = [txt(body.name, 80, 'el nombre'), txt(body.category, 40, 'la categoría'), txt(body.descr, 240), dur, buf, int(body.price, 0, 99999999, 'el precio'), int(body.staff, 0, 2, 'cuántas terapeutas necesita'), txt(body.promo, 60), int(body.was || 0, 0, 99999999, 'el precio anterior'), int(body.people || 1, 1, 2, 'para cuántas personas'), extra, extra ? int(body.extra_price || 0, 0, 99999999, 'el precio del agregado') : 0, body.active ? 1 : 0];
+    await env.DB.batch([isNew ? q(env, 'INSERT INTO spa_services(name,category,descr,duration,buffer,price,staff,promo,was,people,extra,extra_price,active,id,ord) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', ...v, id, await nextOrd('services')) : q(env, 'UPDATE spa_services SET name=?,category=?,descr=?,duration=?,buffer=?,price=?,staff=?,promo=?,was=?,people=?,extra=?,extra_price=?,active=? WHERE id=?', ...v, id),
       q(env, 'DELETE FROM spa_room_services WHERE service_id=?', id), ...rooms.map(r => q(env, 'INSERT INTO spa_room_services VALUES(?,?)', r, id))]); return { body: { id } };
   }
   if (is('POST', '/api/panel/rooms')) {
@@ -346,7 +363,7 @@ async function route({ method, path, query = {}, body = {}, token, ip = '-' }, e
   if (demo && is('POST', '/api/panel/reset-demo')) { await resetDemo(env); return { body: { ok: true }, session: { token: '', maxAge: 0 } }; }
   bad('No existe.', 404);
 }
-const cancel = (env, id) => env.DB.batch([q(env, 'DELETE FROM spa_locks WHERE owner=?', id), q(env, "UPDATE spa_bookings SET status='cancel' WHERE id=?", id)]);
+const cancel = (env, id) => env.DB.batch([q(env, 'DELETE FROM spa_locks WHERE owner=? OR owner IN (SELECT id FROM spa_bookings WHERE parent=?)', id, id), q(env, "UPDATE spa_bookings SET status='cancel' WHERE id=? OR parent=?", id, id)]);
 async function own(env, id, admin, mine) {
   const b = await one(env, 'SELECT * FROM spa_bookings WHERE id=?', String(id)); if (!b || (!admin && b.pro_id !== mine && b.pro2_id !== mine)) bad('No encontramos ese turno.', 404); return b;
 }

@@ -77,3 +77,14 @@ test('sauna e hidrocircuito: sin terapeuta, pero el espacio no se comparte', asy
   assert.equal((await call('POST', '/api/bookings', { service: 'hidro', date: far, s: 480, ...cli })).status, 409);
   const ag = (await call('GET', '/api/panel/agenda?date=' + far, {}, await login('admin'))).body; assert.equal(ag.bookings[0].room, 'Jacuzzi');
 });
+test('masaje + sauna: dos espacios pegados, se cancela y se mueve junto', async () => {
+  const { env, call, login } = mk(); await call('GET', '/api/info'); const A = "SELECT * FROM spa_bookings WHERE date=? AND origin='web' AND status='ok' ORDER BY parent";
+  const r = await call('POST', '/api/bookings', { service: 'pulido', extra: true, date: far, s: 720, ...cli }); assert.equal(r.status, 200); assert.equal(r.body.booking.extras[0].price, 10000);
+  let [a, x] = env.DB.raw.prepare(A).all(far); assert.equal(x.parent, a.id); assert.ok(x.s >= a.e && x.s - a.e <= 30 || a.s >= x.e); assert.equal(x.room_id, 'b6');
+  assert.equal((await call('POST', `/api/panel/bookings/${a.id}/move`, { date: far, s: 750 }, await login('admin'))).status, 200);
+  [a, x] = env.DB.raw.prepare(A).all(far); assert.equal(a.s, 750); assert.ok(x.s >= a.e || x.e <= a.s); assert.equal(clash(env.DB), 0);
+  await call('POST', '/api/booking/cancel', { token: r.body.booking.token }); assert.equal(env.DB.raw.prepare(A).all(far).length, 0); assert.equal(env.DB.raw.prepare('SELECT COUNT(*) c FROM spa_locks WHERE date=?').get(far).c, 0);
+  const ad = await login('admin'); await call('POST', '/api/panel/blocks', { ref: 'r:b6', date: far, s: 0, e: 1440 }, ad);
+  assert.equal((await call('GET', '/api/days?service=pulido&extra=1')).body.days.find(d => d.date === far).slots.length, 0); assert.ok((await call('GET', '/api/days?service=pulido')).body.days.find(d => d.date === far).slots.length > 0);
+});
+test('20 reservas con sauna a la vez: ningún choque', async () => { const { env, call } = mk(); await call('GET', '/api/info'); const rs = await Promise.all(Array.from({ length: 20 }, (_, i) => call('POST', '/api/bookings', { service: 'pulido', extra: true, date: far, s: 720 + (i % 4) * 30, ...cli }))); assert.ok(rs.every(r => [200, 409].includes(r.status))); assert.equal(clash(env.DB), 0); });
