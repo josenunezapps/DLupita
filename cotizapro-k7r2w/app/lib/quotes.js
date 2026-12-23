@@ -113,12 +113,13 @@ export function waPhone(phone) {
   return `549${d}`;
 }
 
-export function whatsappText(model) {
+export function whatsappText(model, link = '') {
   const parts = [
     `Hola${model.customer?.name ? ` ${model.customer.name}` : ''}!`,
     `Te paso el presupuesto N.º ${quoteNumber(model.number)} de ${model.issuer.name}${model.title ? `: ${model.title}` : ''}.`,
     `Total: ${formatMoney(model.totals.total_minor, model.currency)}.`,
     model.valid_until ? `Válido hasta el ${formatDate(model.valid_until)}.` : '',
+    link ? `Podés verlo y responder acá: ${link}` : '',
     'Cualquier consulta, avisame.',
   ];
   return parts.filter(Boolean).join(' ');

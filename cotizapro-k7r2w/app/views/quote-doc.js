@@ -20,7 +20,7 @@ function pct(bp) {
   return d ? `${i},${String(d).padStart(2, '0').replace(/0$/, '')} %` : `${i} %`;
 }
 
-export function renderDoc(m, { draft = false } = {}) {
+export function renderDoc(m, { draft = false, photos = [] } = {}) {
   const money = (v) => formatMoney(v, m.currency);
   const color = /^#[0-9A-Fa-f]{6}$/.test(m.issuer.brand_color || '') ? m.issuer.brand_color : '#C2410C';
   const contact = [m.issuer.phone, m.issuer.email].filter(Boolean);
@@ -104,6 +104,11 @@ export function renderDoc(m, { draft = false } = {}) {
 
     m.notes ? h('section', { class: 'doc-notes' }, h('div', { class: 'doc-label' }, 'Notas'), h('p', {}, m.notes)) : null,
     m.issuer.terms ? h('section', { class: 'doc-notes' }, h('div', { class: 'doc-label' }, 'Condiciones'), h('p', {}, m.issuer.terms)) : null,
+
+    photos.length ? h('section', { class: 'doc-notes doc-photos-block' }, h('div', { class: 'doc-label' }, 'Fotos'),
+      h('div', { class: 'doc-photos' }, photos.map((p) => h('figure', {},
+        h('img', { src: p.data_url, alt: p.caption || 'Foto del trabajo' }),
+        p.caption ? h('figcaption', {}, p.caption) : null)))) : null,
 
     h('footer', { class: 'doc-foot' },
       h('span', {}, 'Documento no válido como factura.'),

@@ -7,9 +7,13 @@ import {
   draftModel, pdfFileName, whatsappText, waPhone,
 } from '../lib/quotes.js';
 import { renderDoc, docFrame, printDoc } from './quote-doc.js';
-import { shell } from './shell.js?v=approved-20261109-3';
+import { shell } from './shell.js?v=approved-20261223';
 import { quotesCSV } from '../lib/export-quotes.js';
-import { listTemplates, saveTemplate, removeTemplate } from '../lib/quote-templates.js';
+import { loadTemplates, storeTemplate, deleteTemplate } from '../lib/cloud-templates.js';
+import { photoCard } from './photo-card.js';
+import { linkCard, paymentsCard } from './issued-extras.js';
+import { pdfFile, saveFile, canShareFiles } from '../lib/pdf.js';
+import { shareUrl } from '../lib/followup.js';
 import { invoiceChecklist, invoiceSummary } from '../lib/invoice-prep.js';
 
 // ---------------------------------------------------------------------------
@@ -41,7 +45,8 @@ export async function quotesView(ctx) {
   shell(ctx, {
     section: 'presupuestos',
     title: 'Presupuestos',
-    actions: h('a', { class: 'btn btn-primary', href: '#/presupuestos/nuevo' }, '+ Nuevo presupuesto'),
+    actions: h('div', { class: 'toolbar' }, h('a', { class: 'btn btn-secondary', href: '#/seguimiento' }, 'Seguimiento y cobros'),
+      h('a', { class: 'btn btn-primary', href: '#/presupuestos/nuevo' }, '+ Nuevo presupuesto')),
   }, chips, h('div', { class: 'toolbar' }, search, exportBtn), list);
 
   let rows = [];
@@ -192,11 +197,16 @@ export async function quoteEditor(ctx, quote) {
   let customers;
   let catalog;
   let items = [];
+  let photos = [];
+  let templates = [];
+  let templatesError = '';
   try {
-    [customers, catalog, items] = await Promise.all([
+    [customers, catalog, items, photos, templates] = await Promise.all([
       db.select('customers', 'select=id,name,tax_id,phone,email,address&archived=eq.false&order=name.asc&limit=500'),
       db.select('catalog_items', 'select=id,description,unit,price_minor,kind&archived=eq.false&order=description.asc&limit=500'),
       isNew ? Promise.resolve([]) : db.select('quote_items', `select=*&quote_id=eq.${encodeURIComponent(quote.id)}&order=position.asc`),
+      isNew ? Promise.resolve([]) : db.select('quote_photos', `select=id,data_url,caption&quote_id=eq.${encodeURIComponent(quote.id)}&order=created_at.asc`),
+      loadTemplates(org.id).catch((err) => { templatesError = err.message; return []; }),
     ]);
   } catch (err) {
     return shell(ctx, { section: 'presupuestos', title: 'Presupuesto', back: 'presupuestos' }, banner('error', err.message));
@@ -477,14 +487,14 @@ export async function quoteEditor(ctx, quote) {
     return id;
   }
 
-  // Plantillas del trabajo: sin datos del cliente; guardadas en este dispositivo.
+  // Plantillas del trabajo: sin datos del cliente; guardadas en la cuenta.
   const templateSelect = h('select', { 'aria-label': 'Elegir plantilla de presupuesto' });
-  const templateStatus = h('p', { class: 'hint' }, 'Las plantillas se guardan solo en este navegador; no se sincronizan.');
+  const templateStatus = h('p', { class: 'hint' }, templatesError || 'Se guardan en tu cuenta: las ves en el celular y en la compu.');
   const templateSaveBtn = h('button', { type: 'button', class: 'btn btn-secondary btn-sm' }, 'Guardar como plantilla');
   const templateApplyBtn = h('button', { type: 'button', class: 'btn btn-secondary btn-sm' }, 'Usar plantilla');
   const templateDeleteBtn = h('button', { type: 'button', class: 'btn btn-ghost btn-sm' }, 'Eliminar plantilla');
   function refreshTemplates() {
-    const all = listTemplates(org.id);
+    const all = templates;
     const previous = templateSelect.value;
     templateSelect.replaceChildren(h('option', { value: '' }, 'Elegí una plantilla…'),
       ...all.map(t => h('option', { value: t.id }, t.name)));
@@ -494,20 +504,21 @@ export async function quoteEditor(ctx, quote) {
   templateSelect.addEventListener('change', () => {
     templateApplyBtn.disabled = templateDeleteBtn.disabled = !templateSelect.value;
   });
-  templateSaveBtn.addEventListener('click', () => {
+  templateSaveBtn.addEventListener('click', async () => {
     if (!collectForSave(false)) return;
     const name = window.prompt('Nombre de la plantilla (máximo 80 caracteres):', state.title.trim());
     if (name === null) return;
     try {
-      const saved = saveTemplate(org.id, name, state);
+      const saved = await busy(templateSaveBtn, () => storeTemplate(org.id, templates, name, state));
+      templates = [...templates.filter((t) => t.id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name, 'es'));
       refreshTemplates();
       templateSelect.value = saved.id;
       templateApplyBtn.disabled = templateDeleteBtn.disabled = false;
-      toast('Plantilla guardada en este dispositivo');
+      toast('Plantilla guardada en tu cuenta');
     } catch (err) { mount(status, banner('error', err.message)); }
   });
   templateApplyBtn.addEventListener('click', async () => {
-    const t = listTemplates(org.id).find(t => t.id === templateSelect.value);
+    const t = templates.find(t => t.id === templateSelect.value);
     if (!t) return;
     if (dirty && !(await confirmDialog({ title: 'Usar plantilla', body: ['Esto reemplazará las líneas y condiciones actuales sin guardar. No cambia el cliente seleccionado.'], confirm: 'Aplicar' }))) return;
     state.title = t.title;
@@ -526,10 +537,10 @@ export async function quoteEditor(ctx, quote) {
     toast('Plantilla aplicada; guardá el borrador cuando esté listo');
   });
   templateDeleteBtn.addEventListener('click', async () => {
-    const t = listTemplates(org.id).find(t => t.id === templateSelect.value);
+    const t = templates.find(t => t.id === templateSelect.value);
     if (!t) return;
-    if (!(await confirmDialog({ title: 'Eliminar plantilla', body: [`Se eliminará «${t.name}» de este dispositivo. No afecta presupuestos existentes.`], confirm: 'Eliminar', danger: true }))) return;
-    try { removeTemplate(org.id, t.id); refreshTemplates(); toast('Plantilla eliminada'); }
+    if (!(await confirmDialog({ title: 'Eliminar plantilla', body: [`Se eliminará «${t.name}» de tu cuenta. No afecta presupuestos existentes.`], confirm: 'Eliminar', danger: true }))) return;
+    try { await deleteTemplate(t.id); templates = templates.filter((x) => x.id !== t.id); refreshTemplates(); toast('Plantilla eliminada'); }
     catch (err) { mount(status, banner('error', err.message)); }
   });
   refreshTemplates();
@@ -564,7 +575,7 @@ export async function quoteEditor(ctx, quote) {
 
   previewBtn.addEventListener('click', () => {
     const m = currentModel();
-    openPreview(renderDoc(m, { draft: true }), pdfFileName(m));
+    openPreview(renderDoc(m, { draft: true, photos }), pdfFileName(m));
   });
 
   issueBtn.addEventListener('click', async () => {
@@ -614,7 +625,8 @@ export async function quoteEditor(ctx, quote) {
   },
     customers.length === 0 ? banner('info', 'Para emitir necesitás al menos un cliente. Podés armar el borrador igual.') : null,
     h('div', { class: 'editor' },
-      h('div', { class: 'editor-main' }, templateCard, headCard, linesCard, adjustCard, status),
+      h('div', { class: 'editor-main' }, templateCard, headCard, linesCard, adjustCard,
+        photoCard({ orgId: org.id, photos, ensureSaved: async () => (state.id && !dirty ? state.id : save()) }), status),
       h('aside', { class: 'editor-side' },
         h('div', { class: 'summary card' },
           h('h2', {}, 'Resumen'),
@@ -638,11 +650,18 @@ export async function quoteEditor(ctx, quote) {
 async function issuedView(ctx, q) {
   let version;
   let events;
+  let photos;
+  let share = null;
   try {
-    [version, events] = await Promise.all([
+    [version, events, photos] = await Promise.all([
       db.one('quote_versions', `select=snapshot&quote_id=eq.${encodeURIComponent(q.id)}&order=version.desc`),
       db.select('quote_events', `select=from_status,to_status,created_at&quote_id=eq.${encodeURIComponent(q.id)}&order=created_at.asc`),
+      db.select('quote_photos', `select=data_url,caption&quote_id=eq.${encodeURIComponent(q.id)}&order=created_at.asc`),
     ]);
+    // El link se crea acá para que WhatsApp ya lo lleve (crear dos veces devuelve el mismo).
+    share = await db.rpc('create_share', { p_quote: q.id })
+      .then(() => db.one('quote_shares', `select=*&quote_id=eq.${encodeURIComponent(q.id)}`))
+      .catch(() => null);
   } catch (err) {
     return shell(ctx, { section: 'presupuestos', title: 'Presupuesto', back: 'presupuestos' }, banner('error', err.message));
   }
@@ -650,18 +669,37 @@ async function issuedView(ctx, q) {
 
   const m = version.snapshot;
   const st = effectiveStatus(q);
-  const doc = renderDoc(m);
+  const doc = renderDoc(m, { photos });
   const status = h('div', { class: 'form-status' });
   const fileName = pdfFileName(m);
+  const url = share ? shareUrl(share.token) : '';
+  const text = whatsappText(m, url);
 
-  const pdfBtn = h('button', { type: 'button', class: 'btn btn-primary', onclick: () => printDoc(doc, fileName) }, 'Guardar como PDF');
+  const pdfBtn = h('button', { type: 'button', class: 'btn btn-primary' }, 'Descargar PDF');
+  pdfBtn.addEventListener('click', async () => {
+    try { await busy(pdfBtn, async () => saveFile(await pdfFile(m, photos)), 'Armando PDF…'); }
+    catch (err) { mount(status, banner('error', `No se pudo armar el PDF: ${err.message}. Probá con «Imprimir».`)); }
+  });
+  // Compartir el archivo directo (celulares): se arma antes, porque el menú exige un toque reciente.
+  let shareBtn = null;
+  if (canShareFiles()) {
+    const ready = pdfFile(m, photos).catch(() => null);
+    shareBtn = h('button', { type: 'button', class: 'btn btn-secondary' }, 'Enviar PDF');
+    shareBtn.addEventListener('click', async () => {
+      const file = await ready;
+      if (!file) return toast('No se pudo armar el PDF');
+      try { await navigator.share({ files: [file], text }); }
+      catch (err) { if (err.name !== 'AbortError') toast('No se pudo compartir; usá «Descargar PDF»'); }
+    });
+  }
+  const printBtn = h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => printDoc(doc, fileName) }, 'Imprimir');
   const phone = waPhone(m.customer?.phone);
-  const waHref = `https://wa.me/${phone || ''}?text=${encodeURIComponent(whatsappText(m))}`;
+  const waHref = `https://wa.me/${phone || ''}?text=${encodeURIComponent(text)}`;
   const waBtn = h('a', { class: 'btn btn-secondary', href: waHref, target: '_blank', rel: 'noopener' }, 'Enviar por WhatsApp');
   const copyBtn = h('button', {
     type: 'button', class: 'btn btn-ghost',
     onclick: async () => {
-      try { await navigator.clipboard.writeText(whatsappText(m)); toast('Texto copiado'); } catch { toast('No se pudo copiar'); }
+      try { await navigator.clipboard.writeText(text); toast('Texto copiado'); } catch { toast('No se pudo copiar'); }
     },
   }, 'Copiar texto');
   // Etapa 1: preparación, sin certificado ni conexión al webservice de ARCA.
@@ -732,9 +770,11 @@ async function issuedView(ctx, q) {
       h('span', { class: 'muted' }, `${m.customer?.name || ''} · ${formatMoney(m.totals.total_minor, m.currency)}`),
     ),
     st === 'vencido' ? banner('info', `Venció el ${formatDate(q.valid_until)}. Si el cliente lo acepta igual, podés marcarlo como aceptado o duplicarlo con precios nuevos.`) : null,
-    h('div', { class: 'action-bar' }, pdfBtn, waBtn, copyBtn, dupBtn, invoiceBtn),
+    h('div', { class: 'action-bar' }, pdfBtn, shareBtn, waBtn, copyBtn, printBtn, dupBtn, invoiceBtn),
     phone ? null : h('p', { class: 'hint' }, 'El cliente no tiene un celular completo cargado: WhatsApp te va a pedir que elijas el contacto.'),
-    h('p', { class: 'hint' }, 'Para obtener el archivo, elegí «Guardar como PDF» en el diálogo del navegador. Si lo compartís por WhatsApp, adjuntalo manualmente en el chat.'),
+    h('p', { class: 'hint' }, 'El mensaje de WhatsApp lleva el link; para mandar el archivo, usá «Enviar PDF» o descargalo y adjuntalo.'),
+    linkCard(share, url),
+    q.status === 'aceptado' ? paymentsCard(q, m) : null,
     statusBtns.length ? h('section', { class: 'card status-card' }, h('h2', {}, 'Estado'), h('div', { class: 'status-actions' }, statusBtns)) : null,
     status,
     docFrame(doc),

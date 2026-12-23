@@ -68,3 +68,11 @@ Authentication → URL Configuration:
 - **Redirect URLs:** agregar la misma URL.
 
 Sin esto, los enlaces de confirmación y de recuperación de contraseña redirigen a `localhost`.
+
+## Mejoras 2026-12-23
+- Link del cliente (`#/p/{token}`): ve el presupuesto sin cuenta, descarga el PDF y acepta o rechaza. El dueño ve si lo abrió.
+- `#/seguimiento`: presupuestos sin respuesta y saldos por cobrar, con mensaje de WhatsApp armado.
+- Seña y saldo en presupuestos aceptados; hasta 4 fotos por presupuesto (solo en borrador).
+- Catálogo: actualizar precios por porcentaje e importar desde Excel/CSV.
+- PDF propio en un toque (`app/lib/pdf.js`), plantillas en la cuenta e instalación como app (`manifest.webmanifest`, `sw.js`).
+- Base: `supabase/migrations/0004_link_seguimiento_pagos_fotos.sql` (aplicada) y prueba `supabase/tests/0004_link_pagos_fotos.sql`.

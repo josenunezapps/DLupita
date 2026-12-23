@@ -2,7 +2,8 @@ import { h, mount, field, showErrors, formValues, banner, busy, toast, debounce 
 import { db, searchTerm } from '../lib/api.js';
 import { parseMoney, formatMoney, minorToInput } from '../lib/money.js';
 import * as v from '../lib/validate.js';
-import { shell } from './shell.js?v=approved-20261109-3';
+import { bulkPriceDialog, importDialog } from './catalog-tools.js';
+import { shell } from './shell.js?v=approved-20261223';
 
 export const KINDS = [
   ['material', 'Material'],
@@ -26,7 +27,10 @@ export async function catalogView(ctx) {
   shell(ctx, {
     section: 'conceptos',
     title: 'Conceptos',
-    actions: h('a', { class: 'btn btn-primary', href: '#/conceptos/nuevo' }, '+ Nuevo concepto'),
+    actions: h('div', { class: 'toolbar' },
+      h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => bulkPriceDialog({ currency, kinds: KINDS, onDone: () => load() }) }, 'Actualizar precios'),
+      h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => importDialog({ orgId: ctx.state.org.id, currency, onDone: () => load() }) }, 'Importar'),
+      h('a', { class: 'btn btn-primary', href: '#/conceptos/nuevo' }, '+ Nuevo concepto')),
   },
     h('p', { class: 'muted lead' }, 'Tu lista de materiales, mano de obra y servicios con su precio de referencia.'),
     h('div', { class: 'toolbar' }, search, kind, h('label', { class: 'toggle', for: 'show-archived' }, archived, ' Ver archivados')),

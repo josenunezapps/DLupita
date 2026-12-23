@@ -2,11 +2,13 @@ import { consumeAuthRedirect, getSession, onSessionChange, db } from './lib/api.
 import { h, mount, banner } from './lib/dom.js';
 import { loginView, registerView, recoverView, newPasswordView } from './views/auth.js';
 import { createOrgView } from './views/onboarding.js';
-import { homeView } from './views/home.js?v=approved-20261109-3';
-import { customersView, customerFormView } from './views/customers.js?v=approved-20261109-3';
-import { catalogView, catalogFormView } from './views/catalog.js?v=approved-20261109-3';
-import { settingsView } from './views/settings.js?v=approved-20261109-3';
-import { quotesView, quoteRouteView } from './views/quotes.js?v=approved-20261109-3';
+import { homeView } from './views/home.js?v=approved-20261223';
+import { customersView, customerFormView } from './views/customers.js?v=approved-20261223';
+import { catalogView, catalogFormView } from './views/catalog.js?v=approved-20261223';
+import { settingsView } from './views/settings.js?v=approved-20261223';
+import { followupView } from './views/followup.js?v=approved-20261223';
+import { publicQuoteView } from './views/public-quote.js';
+import { quotesView, quoteRouteView } from './views/quotes.js?v=approved-20261223';
 
 // Todos los módulos cargaron: el aviso de error de index.html ya no aplica.
 window.__cpStarted = true;
@@ -81,6 +83,13 @@ async function render() {
   const route = parseRoute();
   const session = getSession();
 
+  // Link del cliente: público, con o sin sesión.
+  if (route.name === 'p') {
+    lastHash = location.hash;
+    window.scrollTo(0, 0);
+    return publicQuoteView(ctx, route);
+  }
+
   if (!session) {
     state.org = null;
     state.orgLoaded = false;
@@ -128,6 +137,7 @@ function pickView(route) {
     case 'clientes': return route.id ? customerFormView : customersView;
     case 'conceptos': return route.id ? catalogFormView : catalogView;
     case 'configuracion': return settingsView;
+    case 'seguimiento': return followupView;
     case 'presupuestos': return route.id ? quoteRouteView : quotesView;
     default: return null;
   }

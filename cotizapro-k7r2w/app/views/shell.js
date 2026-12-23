@@ -1,5 +1,6 @@
 import { h, mount } from '../lib/dom.js';
 import { auth } from '../lib/api.js';
+import { installButton } from '../lib/install.js';
 
 const NAV = [
   ['inicio', 'Inicio', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z'],
@@ -48,6 +49,7 @@ export function shell(ctx, { section, title, actions = null, back = null }, ...c
     h('h2', {}, 'Ayuda de CotizaPro'),
     h('p', {}, 'Creá clientes y conceptos, armá un presupuesto y emitilo cuando esté listo. Podés consultar sus estados desde Presupuestos.'),
     h('p', {}, 'Facturación ARCA prepara información; todavía no emite comprobantes fiscales.'),
+    h('p', {}, 'Para tenerla como app: en Android usá «Instalar app»; en iPhone, abrila en Safari, tocá Compartir y «Agregar a inicio».'),
     h('div', { class: 'dialog-actions' },
       h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => helpDialog.close() }, 'Cerrar')));
   const searchForm = h('form', {
@@ -78,7 +80,7 @@ export function shell(ctx, { section, title, actions = null, back = null }, ...c
       h('aside', { class: 'sidenav' },
         h('div', { class: 'brand' }, h('span', { class: 'brand-mark' }, '▤'), h('span', { class: 'brand-word' }, h('span', {}, 'CotizaPro'), h('span', { class: 'brand-caption' }, 'by Zenix AR'))),
         h('nav', { 'aria-label': 'Secciones' }, navItems, h('a', { href: '#/presupuestos', class: 'nav-item', title: 'Las facturas todavía se preparan desde presupuestos aceptados' }, icon('M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6M9 12h6'), h('span', {}, 'Facturación ARCA'))),
-        h('div', { class: 'sidenav-foot' }, h('span', { class: 'brand-credit' }, '♛  Zenix AR'), h('span', { class: 'brand-caption' }, 'Soluciones de gestión para tu negocio'), logoutButton()),
+        h('div', { class: 'sidenav-foot' }, h('span', { class: 'brand-credit' }, '♛  Zenix AR'), h('span', { class: 'brand-caption' }, 'Soluciones de gestión para tu negocio'), installButton(), logoutButton()),
       ),
       h('div', { class: 'main-col' },
         h('header', { class: 'topbar' },
@@ -89,7 +91,7 @@ export function shell(ctx, { section, title, actions = null, back = null }, ...c
             h('a', { class:'btn btn-primary top-new', href:'#/presupuestos/nuevo' }, '+ Nuevo presupuesto'),
             h('div', { class: 'topbar-org' }, brandDot, h('span', { class: 'org-name' }, org?.name || 'Mi negocio'))
           ),
-          h('div', { class: 'topbar-right mobile-only' }, logoutButton()),
+          h('div', { class: 'topbar-right mobile-only' }, installButton(), logoutButton()),
         ),
         h('main', { class: 'content', id: 'main' },
           h('div', { class: 'page-head' },

@@ -258,6 +258,10 @@ export const db = {
   rpc(fn, args) {
     return request(`/rest/v1/rpc/${fn}`, { method: 'POST', body: args });
   },
+  /** Funciones que usa el cliente desde su link, sin cuenta. */
+  publicRpc(fn, args) {
+    return request(`/rest/v1/rpc/${fn}`, { method: 'POST', body: args, auth: false });
+  },
   async count(table, query = '') {
     const rows = await request(`/rest/v1/${table}?select=id&${query}`);
     return rows.length;

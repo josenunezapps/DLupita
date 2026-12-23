@@ -2,7 +2,7 @@ import { h, banner } from '../lib/dom.js';
 import { db } from '../lib/api.js';
 import { formatMoney } from '../lib/money.js';
 import { effectiveStatus, quoteNumber, todayISO } from '../lib/quotes.js';
-import { shell } from './shell.js?v=approved-20261109-3';
+import { shell } from './shell.js?v=approved-20261223';
 import { statusBadge } from './quotes.js';
 
 export async function homeView(ctx) {
@@ -52,7 +52,7 @@ export async function homeView(ctx) {
     stats.replaceChildren(
       statCard('Presupuestos emitidos', String(issuedRows.length), '#/presupuestos', null, '▤'),
       statCard('Aceptados', String(accepted.length), '#/presupuestos', null, '✓'),
-      statCard('Pendientes', String(open.length), '#/presupuestos', null, '◷'),
+      statCard('Pendientes', String(open.length), '#/seguimiento', 'Seguimiento y cobros →', '◷'),
       statCard('Total del mes', formatMoney(monthTotal, org.currency), '#/presupuestos', null, '▣')
     );
     const n=issuedRows.length, a=accepted.length, p=open.length;

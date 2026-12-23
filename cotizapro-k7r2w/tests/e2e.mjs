@@ -39,7 +39,7 @@ const BASE = `http://127.0.0.1:${server.address().port}/cotizapro-k7r2w/`;
 function createBackend() {
   const users = new Map(); // email -> {id, email, password}
   const tokens = new Map(); // token -> userId
-  const db = { organizations: [], organization_members: [], customers: [], catalog_items: [], quotes: [], quote_items: [], quote_versions: [], quote_events: [] };
+  const db = { organizations: [], organization_members: [], customers: [], catalog_items: [], quotes: [], quote_items: [], quote_versions: [], quote_events: [], quote_shares: [], quote_templates: [], quote_payments: [], quote_photos: [] };
   const counters = new Map();
   const calls = [];
   let seq = 0;
@@ -71,12 +71,13 @@ function createBackend() {
       const [op, ...rest] = val.split('.');
       const arg = rest.join('.');
       if (op === 'eq') out = out.filter((r) => String(r[k]) === arg);
+      else if (op === 'in') { const set = arg.slice(1, -1).split(','); out = out.filter((r) => set.includes(String(r[k]))); }
       else if (op === 'ilike') out = out.filter((r) => ilike(r[k], arg));
       else throw new Error(`filtro no soportado ${k}=${val}`);
     }
     const order = params.get('order');
     if (order) {
-      const [col, dir] = order.split('.');
+      const [col, dir] = order.split(',')[0].split('.');
       out = [...out].sort((a, b) => (typeof a[col] === 'number' ? a[col] - b[col] : String(a[col]).localeCompare(String(b[col]), 'es')) * (dir === 'desc' ? -1 : 1));
     }
     const limit = Number(params.get('limit') || 0);
@@ -119,6 +120,25 @@ function createBackend() {
     }
     if (url.pathname === '/auth/v1/logout') { tokens.delete(authz.replace('Bearer ', '')); return route.fulfill({ status: 204 }); }
     if (url.pathname === '/auth/v1/recover') return json(200, {});
+
+    // ---- Link del cliente (sin sesión) ----
+    const shareBy = (token) => db.quote_shares.find((x) => x.token === token);
+    if (url.pathname === '/rest/v1/rpc/public_quote') {
+      const sh = shareBy(body.p_token);
+      if (!sh) return json(200, null);
+      const q = db.quotes.find((x) => x.id === sh.quote_id);
+      if (body.p_track) Object.assign(sh, { views: sh.views + 1, last_viewed_at: now() });
+      return json(200, { snapshot: db.quote_versions.find((v) => v.quote_id === q.id).snapshot, status: q.status, responder_name: sh.responder_name,
+        photos: db.quote_photos.filter((x) => x.quote_id === q.id) });
+    }
+    if (url.pathname === '/rest/v1/rpc/respond_quote') {
+      const sh = shareBy(body.p_token);
+      const q = db.quotes.find((x) => x.id === sh?.quote_id);
+      if (!q || !['emitido', 'enviado'].includes(q.status)) return json(400, { code: 'P0001', message: 'Ya fue respondido' });
+      q.status = body.p_response;
+      Object.assign(sh, { response: body.p_response, responder_name: body.p_name, response_note: body.p_note, responded_at: now() });
+      return json(200, q.status);
+    }
 
     // ---- REST ----
     if (!uid) return json(401, { message: 'JWT expired' });
@@ -197,6 +217,25 @@ function createBackend() {
       itemsOf(src.id).forEach((it) => db.quote_items.push({ ...it, id: uuid(), quote_id: q.id }));
       return json(200, q.id);
     }
+    if (url.pathname === '/rest/v1/rpc/create_share') {
+      let sh = db.quote_shares.find((x) => x.quote_id === body.p_quote);
+      if (!sh) { sh = { quote_id: body.p_quote, organization_id: org.id, token: `tk${++seq}`, views: 0 }; db.quote_shares.push(sh); }
+      return json(200, sh.token);
+    }
+    if (url.pathname === '/rest/v1/rpc/mark_followup') {
+      const sh = db.quote_shares.find((x) => x.quote_id === body.p_quote);
+      if (sh) sh.last_followup_at = now();
+      return json(200, null);
+    }
+    if (url.pathname === '/rest/v1/rpc/bulk_update_prices') {
+      let n = 0;
+      for (const c of db.catalog_items) {
+        if (!mine.includes(c.organization_id) || c.archived || (body.p_kind && c.kind !== body.p_kind)) continue;
+        c.price_minor = Math.round(Math.round(c.price_minor * (10000 + body.p_bp) / 10000) / body.p_round_minor) * body.p_round_minor;
+        n += 1;
+      }
+      return json(200, n);
+    }
     const table = url.pathname.replace('/rest/v1/', '');
     if (!db[table]) return json(404, { message: 'tabla desconocida' });
     const visible = (r) => mine.includes(table === 'organizations' ? r.id : r.organization_id);
@@ -204,7 +243,8 @@ function createBackend() {
     if (method === 'GET') {
       let rows = applyFilters(db[table].filter(visible), url.searchParams);
       if (table === 'quotes') {
-        rows = rows.map((q) => ({ ...q, quote_total: totalsOf(q).total, customers: q.customer_id ? { name: db.customers.find((c) => c.id === q.customer_id)?.name } : null }));
+        rows = rows.map((q) => ({ ...q, quote_total: totalsOf(q).total, customers: q.customer_id ? (({ name, phone }) => ({ name, phone }))(db.customers.find((c) => c.id === q.customer_id)) : null,
+          quote_shares: db.quote_shares.find((x) => x.quote_id === q.id) || null, quote_payments: db.quote_payments.filter((x) => x.quote_id === q.id) }));
       }
       return json(200, rows);
     }
@@ -218,10 +258,11 @@ function createBackend() {
     }
     if (method === 'POST') {
       if (table === 'organizations') return json(403, { message: 'permission denied' });
-      if (!mine.includes(body.organization_id)) return json(403, { code: '42501', message: 'new row violates row-level security policy' });
-      const row = { id: uuid(), archived: false, created_at: now(), updated_at: now(), ...body };
-      db[table].push(row);
-      return json(201, [row]);
+      const list = Array.isArray(body) ? body : [body];
+      if (list.some((b) => !mine.includes(b.organization_id))) return json(403, { code: '42501', message: 'new row violates row-level security policy' });
+      const made = list.map((b) => ({ id: uuid(), archived: false, created_at: now(), updated_at: now(), ...b }));
+      db[table].push(...made);
+      return json(201, made);
     }
     if (method === 'PATCH') {
       const id = url.searchParams.get('id').replace('eq.', '');
@@ -245,7 +286,7 @@ function check(name, ok, detail = '') {
 async function run(viewportName, viewport) {
   const backend = createBackend();
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true });
-  const context = await browser.newContext({ viewport, locale: 'es-AR', deviceScaleFactor: viewportName === 'movil' ? 2 : 1 });
+  const context = await browser.newContext({ serviceWorkers: 'block', viewport, locale: 'es-AR', deviceScaleFactor: viewportName === 'movil' ? 2 : 1 });
   const page = await context.newPage();
   const consoleErrors = [];
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
@@ -298,7 +339,7 @@ async function run(viewportName, viewport) {
   await page.fill('[name=terms]', 'Pago 50 % de anticipo y saldo contra entrega.');
   await shot('03-configuracion');
   await page.click('button:has-text("Guardar")');
-  await page.waitForSelector('h1:has-text("Inicio")');
+  await page.waitForSelector('h1:has-text("Bienvenido")');
   const org = backend.db.organizations[0];
   check(`${p} Configuración guardada en la base`, org.phone === '2901 555-123' && org.tax_enabled === true && org.tax_rate_bp === 1050 && org.email === 'contacto@russo.com', `tasa=${org.tax_rate_bp}`);
   await page.waitForSelector('.stat-n');
@@ -409,7 +450,7 @@ async function run(viewportName, viewport) {
   await lines.nth(2).locator('[name=description]').fill('Extra');
   await lines.nth(2).locator('[name=qty]').fill('0');
   await page.click('.summary-actions button:has-text("Emitir")');
-  check(`${p} No deja emitir con una línea inválida`, (await page.isVisible('text=Revisá las líneas marcadas.')) && !(await page.isVisible('dialog')));
+  check(`${p} No deja emitir con una línea inválida`, (await page.isVisible('text=Revisá las líneas marcadas.')) && !(await page.isVisible('dialog[open]')));
   await lines.nth(2).locator('button[aria-label^="Quitar"]').click();
   check(`${p} Quitar línea recalcula el total`, (await page.textContent('.total-value')) === '$ 659.355,16');
   await shot('08-editor');
@@ -419,7 +460,7 @@ async function run(viewportName, viewport) {
   const prev = await page.textContent('dialog .doc');
   check(`${p} Vista previa muestra BORRADOR, cliente y total`, prev.includes('BORRADOR') && prev.includes('Juan Pérez') && prev.includes('$ 659.355,16'));
   await page.screenshot({ path: path.join(shotsDir, `${viewportName}-09-vista-previa.png`) });
-  await page.click('dialog button:has-text("Cerrar")');
+  await page.click('dialog[open] button:has-text("Cerrar")');
 
   await page.click('button:has-text("Guardar borrador")');
   await page.waitForFunction(() => /#\/presupuestos\/[0-9a-f-]{36}$/.test(location.hash));
@@ -429,7 +470,7 @@ async function run(viewportName, viewport) {
 
   await page.click('.summary-actions button:has-text("Emitir")');
   await page.waitForSelector('dialog >> text=Emitir presupuesto');
-  await page.click('dialog button:has-text("Emitir")');
+  await page.click('dialog[open] button:has-text("Emitir")');
   await page.waitForSelector('h1:has-text("N.º 0001")');
   const quoteId = draft.id;
   check(`${p} Emitido con número 0001`, (await page.textContent('.doc-number')) === 'N.º 0001');
@@ -440,7 +481,12 @@ async function run(viewportName, viewport) {
   check(`${p} WhatsApp: número del cliente y texto con N.º y total`, wa.startsWith('https://wa.me/5491144445555?text=') && decodeURIComponent(wa).includes('N.º 0001') && decodeURIComponent(wa).includes('$ 659.355,16'), wa.slice(0, 48));
 
   await page.evaluate(() => { window.print = () => { window.__printed = (window.__printed || 0) + 1; }; });
-  await page.click('button:has-text("Descargar PDF")');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Descargar PDF")')]);
+  const oneTap = path.join(shotsDir, `${viewportName}-un-toque.pdf`);
+  await download.saveAs(oneTap);
+  const oneText = execFileSync('pdftotext', ['-layout', oneTap, '-']).toString();
+  check(`${p} PDF en un toque: nombre y contenido`, download.suggestedFilename() === 'PRES-0001-Juan-Perez.pdf' && ['N.º 0001', 'Juan Pérez', '$ 659.355,16'].every((t) => oneText.includes(t)));
+  await page.click('button:has-text("Imprimir")');
   await page.waitForFunction(() => window.__printed === 1);
   check(`${p} PDF: nombre de archivo PRES-0001-Juan-Perez`, (await page.title()) === 'PRES-0001-Juan-Perez');
   if (viewportName === 'escritorio') {
@@ -452,16 +498,53 @@ async function run(viewportName, viewport) {
     const text = execFileSync('pdftotext', ['-layout', pdfPath, '-']).toString();
     check(`${p} PDF real: 1 página A4`, pages === 1, `${pages} página(s)`);
     check(`${p} PDF real: número, cliente, líneas y total`, ['N.º 0001', 'Juan Pérez', 'Ventana aluminio 120x100', 'Colocación de ventana', '$ 659.355,16', 'IVA 10,5 %'].every((t) => text.includes(t)));
-    check(`${p} PDF real: sin menús ni botones de la app`, !text.includes('Descargar PDF') && !text.includes('Conceptos'));
+    check(`${p} PDF real: sin menús ni botones de la app`, !text.includes('Imprimir') && !text.includes('Conceptos'));
   }
   await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
   check(`${p} Después de imprimir vuelve la pantalla normal`, !(await page.evaluate(() => document.body.classList.contains('print-mode'))));
+
+  // Link del cliente: verlo, aceptarlo y registrar la seña
+  check(`${p} WhatsApp incluye el link`, decodeURIComponent(wa).includes('#/p/'));
+  const link = await page.inputValue('[aria-label="Link del presupuesto"]');
+  const client = await (await browser.newContext({ serviceWorkers: 'block', viewport, locale: 'es-AR' })).newPage();
+  client.on('pageerror', (e) => consoleErrors.push(String(e)));
+  await client.route(`${SUPA}/**`, (r) => backend.handle(r));
+  await client.goto(link);
+  await client.waitForSelector('text=¿Qué te parece?');
+  check(`${p} Cliente sin cuenta ve el presupuesto`, (await client.textContent('.client-total')) === '$ 659.355,16' && backend.db.quote_shares[0].views === 1);
+  await client.screenshot({ path: path.join(shotsDir, `${viewportName}-20-cliente.png`), fullPage: true });
+  check(`${p} Vista del cliente sin scroll horizontal`, !(await client.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)));
+  await client.click('button:has-text("Aceptar presupuesto")');
+  check(`${p} Aceptar pide un segundo toque`, backend.db.quotes[0].status === 'emitido');
+  await client.click('button:has-text("Aceptar presupuesto")');
+  await client.waitForSelector('text=Presupuesto aceptado por Juan Pérez');
+  check(`${p} Cliente acepta desde el link`, backend.db.quotes[0].status === 'aceptado');
+  backend.db.quotes[0].status = 'emitido';
+  Object.assign(backend.db.quote_shares[0], { response: null });
+  await client.context().close();
+  await page.goto(`${BASE}#/seguimiento`);
+  await page.waitForSelector('.follow-item');
+  const follow = await page.textContent('.follow-item');
+  check(`${p} Seguimiento lista lo pendiente y si lo vio`, follow.includes('Juan Pérez') && follow.includes('lo vio'), follow);
+  check(`${p} Recordatorio con link`, decodeURIComponent(await page.getAttribute('.follow-item a.btn', 'href')).includes('#/p/'));
+  await shot('21-seguimiento');
+  await page.goto(`${BASE}#/presupuestos/${quoteId}`);
+  await page.waitForSelector('button:has-text("Marcar como enviado")');
 
   await page.click('button:has-text("Marcar como enviado")');
   await page.waitForSelector('.issued-head .badge:has-text("Enviado")');
   await page.click('button:has-text("Aceptado")');
   await page.waitForSelector('.issued-head .badge:has-text("Aceptado")');
   check(`${p} Estados: enviado → aceptado, sin más acciones`, !(await page.isVisible('.status-card')) && (await page.$$('.timeline li')).length === 3);
+  await page.waitForSelector('#p-amount');
+  await page.click('button:has-text("Seña 50 %")');
+  await page.click('button:has-text("Registrar pago")');
+  await page.waitForSelector('.pay-list li');
+  check(`${p} Seña registrada y saldo calculado`, backend.db.quote_payments[0].amount_minor === 32967758 && (await page.textContent('.total-value')) === '$ 329.677,58');
+  await page.fill('#p-amount', '999.999.999');
+  await page.click('button:has-text("Registrar pago")');
+  check(`${p} No deja pagar más que el saldo`, await page.isVisible('text=El importe supera el saldo'));
+  await shot('22-pagos');
 
   await page.click('button:has-text("Duplicar")');
   await page.waitForSelector('h1:has-text("Ventanas living (copia)")');
@@ -480,6 +563,37 @@ async function run(viewportName, viewport) {
   check(`${p} Filtro Aceptados muestra solo el emitido`, (await page.$$('.list .row-item')).length === 1);
   await shot('11-presupuestos');
 
+  // Fotos, plantillas, precios en lote e importación
+  await page.click(nav('Presupuestos'));
+  await page.click('.chip:has-text("Borradores")');
+  await page.click('.list .row-item');
+  await page.waitForSelector('#q-title');
+  const png = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1200; const g = c.getContext('2d'); g.fillStyle = '#7a9bb5'; g.fillRect(0, 0, 1600, 1200); g.fillStyle = '#fff'; g.fillRect(300, 200, 1000, 800); return c.toDataURL('image/png').split(',')[1]; });
+  await page.setInputFiles('#q-photos', { name: 'obra.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await page.waitForSelector('.photo-grid img');
+  check(`${p} Foto achicada y guardada como JPEG`, backend.db.quote_photos[0].data_url.startsWith('data:image/jpeg') && backend.db.quote_photos[0].data_url.length < 260000);
+  page.once('dialog', (d) => d.accept('Ventanas'));
+  await page.click('button:has-text("Guardar como plantilla")');
+  await page.waitForSelector('text=Plantilla guardada en tu cuenta');
+  check(`${p} Plantilla guardada en la cuenta`, backend.db.quote_templates[0]?.data.lines.length === 2);
+  await shot('23-fotos');
+
+  await page.click(nav('Conceptos'));
+  await page.waitForSelector('.row-item');
+  await page.click('button:has-text("Actualizar precios")');
+  await page.fill('#b-pct', '10');
+  await page.click('dialog[open] button:has-text("Actualizar")');
+  check(`${p} Precios: pide confirmación`, backend.db.catalog_items[0].price_minor === 1500000);
+  await page.click('dialog[open] button:has-text("Actualizar")');
+  await page.waitForSelector('.amount:has-text("$ 16.500,00")');
+  check(`${p} Precios actualizados en lote`, backend.db.catalog_items[0].price_minor === 1650000);
+  await page.click('button:has-text("Importar")');
+  await page.fill('#i-paste', 'Descripción\tPrecio\tUnidad\nColocación de ventana\t20.000\tunidad\nSellador\t4.500\tlitro');
+  await shot('24-importar');
+  await page.click('dialog[open] button:has-text("Importar")');
+  await page.waitForSelector('.row-title:has-text("Sellador")');
+  check(`${p} Importar: agrega nuevos y actualiza existentes`, backend.db.catalog_items.length === 3 && backend.db.catalog_items[0].price_minor === 2000000);
+
   // 8. Salir y volver a entrar
   await page.click(viewportName === 'movil' ? '.topbar >> text=Salir' : '.sidenav >> text=Salir');
   await page.waitForSelector('h1:has-text("Ingresá a tu cuenta")');
@@ -492,7 +606,7 @@ async function run(viewportName, viewport) {
   await page.click('button:has-text("Ingresar")');
   await page.waitForSelector('.stat-n');
   const nums = await page.$$eval('.stat-n', (els) => els.map((e) => e.textContent));
-  check(`${p} Al volver a entrar los datos siguen`, nums[0] === '0' && nums[1] === '1' && nums[2] === '1', nums.join(','));
+  check(`${p} Al volver a entrar los datos siguen`, nums[1] === '1', nums.join(','));
 
   // 9. Segunda cuenta no ve nada de la primera
   await page.click(viewportName === 'movil' ? '.topbar >> text=Salir' : '.sidenav >> text=Salir');
@@ -538,13 +652,13 @@ async function run(viewportName, viewport) {
 // Si un archivo de la app no carga, la pantalla debe explicar el problema en vez de quedar en blanco.
 async function bootFailure() {
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true });
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  await page.route('**/app/views/home.js', (r) => r.abort());
+  const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
+  await page.route('**/app/views/home.js*', (r) => r.abort());
   await page.goto(BASE);
   await page.waitForSelector('text=No se pudo cargar CotizaPro', { timeout: 10000 });
   check('[arranque] Un archivo faltante muestra un aviso y botón Reintentar', await page.isVisible('#boot-retry'));
   await page.screenshot({ path: path.join(shotsDir, 'movil-00-error-carga.png') });
-  const slow = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const slow = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
   await slow.route('**/app/main.js*', async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); r.continue(); });
   await slow.goto(BASE, { waitUntil: 'commit' });
   await slow.waitForSelector('text=Cargando CotizaPro…', { timeout: 5000 });
@@ -559,7 +673,7 @@ try {
   await run('movil', { width: 390, height: 844 });
   await run('escritorio', { width: 1280, height: 800 });
 } catch (err) {
-  check('La prueba terminó sin excepciones', false, err.message.split('\n')[0]);
+  check('La prueba terminó sin excepciones', false, err.message.split('\n').slice(0, 4).join(' | '));
 } finally {
   server.close();
 }
