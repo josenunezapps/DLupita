@@ -5,7 +5,7 @@ const h = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) +
 const hm = m => String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'), toMin = t => { const [a, b] = String(t).split(':'); return a * 60 + +b; };
 const money = n => n ? '$' + Number(n).toLocaleString('es-AR') : 'A consultar';
 // Fotos: public/img/<nombre>.jpg. Las portadas (solo, amigas, pareja) usan otra foto hasta que exista la propia.
-const HAVE = new Set(/*FOTOS*/[]);
+const HAVE = new Set(['solo', 'amigas', 'pareja']);
 const pic = (n, alt) => { const f = alt && !HAVE.has(n) ? alt : n; return (window.__IMG && window.__IMG[f]) || `img/${encodeURIComponent(f)}.jpg`; };
 const price = v => (v.was > v.price ? `<s>${money(v.was)}</s> ` : '') + money(v.price);
 const D = d => new Date(d + 'T12:00:00Z'), fmt = (d, o) => D(d).toLocaleDateString('es-AR', { timeZone: 'UTC', ...o });
@@ -39,7 +39,7 @@ document.addEventListener('click', e => { const a = here !== null && e.target.cl
 const banner = () => S.info.demo ? `<div class="demo">Demo de Zenix AR para ${h(S.info.biz.name)}. Las reservas son de prueba.</div>` : '';
 
 // ---------- cliente ----------
-const WHO = { solo: ['Solo', 'masaje', 'Para vos'], amigas: ['Con amigas', 'terraza', 'Para ir con amigas'], pareja: ['En pareja', 'pulido', 'Para ir en pareja'] };
+const WHO = { solo: ['Solo', 'masaje', 'Para vos'], amigas: ['Con amigas', 'hidro', 'Para ir con amigas'], pareja: ['En pareja', 'pulido', 'Para ir en pareja'] };
 const photo = (v, cls = '') => v.img ? `<img class="${cls}" src="${pic(v.img)}" alt="" loading="lazy">` : `<span class="noimg ${cls}" aria-hidden="true">${h(v.name)}</span>`;
 function home() {
   const { biz, services } = S.info, promos = services.filter(s => s.promo);
