@@ -1,6 +1,6 @@
 // Owen Smash Burgers · service worker: permite instalar la app y guarda las fotos para que cargue rápido.
 // Nunca guarda la API (/api/*): pedidos, precios y panel siempre van en vivo.
-const CACHE = 'owen-img-v1';
+const CACHE = 'owen-img-v2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
