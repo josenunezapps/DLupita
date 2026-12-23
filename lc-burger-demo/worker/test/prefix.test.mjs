@@ -40,11 +40,11 @@ assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM products').get().n, 0);
 
 // contraseña, sesión y pedido
 const salt = crypto.getRandomValues(new Uint8Array(16));
-const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('LCburger2026'), 'PBKDF2', false, ['deriveBits']);
+const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('clave-de-prueba-2026'), 'PBKDF2', false, ['deriveBits']);
 const hash = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 100000 }, key, 256))));
 sqlite.prepare('INSERT INTO lcb_auth (id, salt, hash) VALUES (1, ?, ?)').run(btoa(String.fromCharCode(...salt)), hash);
 assert.equal((await call('POST', 'login', { password: 'mala' })).status, 401);
-const tok = (await call('POST', 'login', { password: 'LCburger2026' })).body.token; assert.ok(tok);
+const tok = (await call('POST', 'login', { password: 'clave-de-prueba-2026' })).body.token; assert.ok(tok);
 const o = await call('POST', 'order', { name: 'Ana', phone: '2901123456', mode: 'Retiro', address: '', notes: '', items: [{ id: 'doble', variant: 'Doble', qty: 2 }, { id: 'combo', variant: 'Para compartir', qty: 1 }] });
 assert.equal(o.status, 200, JSON.stringify(o.body));
 assert.equal(o.body.total, 11900 * 2 + 54900);

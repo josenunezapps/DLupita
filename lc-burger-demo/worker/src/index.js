@@ -30,8 +30,9 @@ const SESSION_DAYS = 180;
 const MAX_ATTEMPTS = 8;           // intentos fallidos por IP cada 15 minutos
 const MAX_IMAGE = 1_500_000;      // bytes
 const ORDER_DAYS = 90;            // los pedidos se borran solos después de estos días (privacidad)
+const MAX_VISITS = 60;            // visitas registradas por IP cada 15 minutos
 const MAX_ORDERS = 12;            // pedidos por IP cada 15 minutos
-const ALLOWED_ORIGINS = [/^https:\/\/lcburger\.zenix\.com\.ar$/, /^https:\/\/josenunezapps\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/, /^https:\/\/[a-z0-9-]+\.workers\.dev$/];
+const ALLOWED_ORIGINS = [/^https:\/\/lcburger\.zenix\.com\.ar$/, /^https:\/\/josenunezapps\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 
 // Todas las consultas del Worker usan nombres de tabla sin prefijo; si hay TABLE_PREFIX se agrega acá, en un solo lugar.
 const TABLES = ['products', 'settings', 'auth', 'sessions', 'images', 'attempts', 'orders', 'visits', 'club_customers', 'club_events', 'kv', 'push_subs'];
@@ -59,9 +60,11 @@ function cors(req) {
 }
 const json = (req, data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors(req), ...extra } });
 
-async function body(req) {
-  if (Number(req.headers.get('Content-Length') || 0) > 2_500_000) fail(413, 'La foto es demasiado grande.');
-  try { return await req.json(); } catch { fail(400, 'Datos inválidos.'); }
+async function body(req, max = 100_000) {
+  if (Number(req.headers.get('Content-Length') || 0) > max) fail(413, max > 1_000_000 ? 'La foto es demasiado grande.' : 'Los datos enviados son demasiado grandes.');
+  let t; try { t = await req.text(); } catch { fail(400, 'Datos inválidos.'); }
+  if (t.length > max) fail(413, max > 1_000_000 ? 'La foto es demasiado grande.' : 'Los datos enviados son demasiado grandes.');
+  try { return JSON.parse(t); } catch { fail(400, 'Datos inválidos.'); }
 }
 
 async function hashPassword(password, salt) {
@@ -146,7 +149,9 @@ async function api(req, env, url, ctx) {
   }
 
   if (m === 'POST' && path === 'visit') {
-    const v = await body(req);
+    const v = await body(req, 5_000);
+    const vip = 'v:' + (req.headers.get('CF-Connecting-IP') || 'local'), vsince = now() - 15 * 60 * 1000;
+    if ((await env.DB.prepare('SELECT COUNT(*) AS n FROM attempts WHERE ip = ? AND at > ?').bind(vip, vsince).first()).n >= MAX_VISITS) return json(req, { ok: true });
     const page = v.page === 'panel' ? 'panel' : 'tienda';
     const ua = req.headers.get('User-Agent') || '';
     const device = /iPhone|iPad/i.test(ua) ? 'iPhone/iPad' : /Android/i.test(ua) ? 'Android' : /Windows/i.test(ua) ? 'Windows' : /Macintosh/i.test(ua) ? 'Mac' : /Linux/i.test(ua) ? 'Linux' : 'Otro';
@@ -155,6 +160,8 @@ async function api(req, env, url, ctx) {
     await env.DB.batch([
       env.DB.prepare('INSERT INTO visits (at, page, mine, city, region, country, device, browser) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(now(), page, v.me ? 1 : 0, str(cf.city, 60), str(cf.region, 60), str(cf.country, 4), device, browser),
       env.DB.prepare('DELETE FROM visits WHERE at < ?').bind(now() - ORDER_DAYS * 86400000),
+      env.DB.prepare('INSERT INTO attempts (ip, at) VALUES (?, ?)').bind(vip, now()),
+      env.DB.prepare('DELETE FROM attempts WHERE at < ?').bind(vsince),
     ]);
     return json(req, { ok: true });
   }
@@ -164,7 +171,7 @@ async function api(req, env, url, ctx) {
     const since = now() - 15 * 60 * 1000;
     const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM attempts WHERE ip = ? AND at > ?').bind(ip, since).first();
     if (n >= MAX_ORDERS) fail(429, 'Hiciste muchos pedidos seguidos. Esperá unos minutos o escribí al local por WhatsApp.');
-    const o = await body(req);
+    const o = await body(req, 20_000);
     const name = str(o.name, 80), mode = o.mode === 'Retiro' ? 'Retiro' : 'Delivery', address = str(o.address, 150), notes = str(o.notes, 300);
     const phone = String(o.phone || '').replace(/\D/g, '').slice(0, 15);
     if (!name) fail(400, 'Escribí tu nombre.');
@@ -224,7 +231,7 @@ async function api(req, env, url, ctx) {
   }
 
   if (m === 'POST' && path === 'mp/webhook') {
-    const payload = await req.json().catch(() => ({}));
+    const payload = await body(req, 20_000).catch(() => ({}));
     const r = await handleWebhook(env.DB, url, payload);
     return json(req, { ok: r.ok }, r.ok ? 200 : r.status);
   }
@@ -239,7 +246,7 @@ async function api(req, env, url, ctx) {
     const since = now() - 15 * 60 * 1000;
     const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM attempts WHERE ip = ? AND at > ?').bind(ip, since).first();
     if (n >= MAX_ATTEMPTS) fail(429, 'Demasiados intentos. Probá de nuevo en 15 minutos.');
-    const { password } = await body(req);
+    const { password } = await body(req, 5_000);
     const auth = await env.DB.prepare('SELECT salt, hash FROM auth WHERE id = 1').first();
     // OPEN_PANEL=1 (wrangler.jsonc): panel de la demo sin contraseña, solo temporal
     if (env.OPEN_PANEL !== '1' && (!auth || !same(await hashPassword(String(password || ''), unb64(auth.salt)), auth.hash))) {
@@ -263,7 +270,7 @@ async function api(req, env, url, ctx) {
   if (m === 'GET' && path === 'admin/catalog') return json(req, await catalog(env, true));
 
   if (m === 'PUT' && path === 'admin/product') {
-    const p = cleanProduct((await body(req)).product);
+    const p = cleanProduct((await body(req, 2_500_000)).product);
     const old = await oldImageKey(env, p.id);
     p.image = await saveImage(env, p.id, p.image);
     const exists = await env.DB.prepare('SELECT position FROM products WHERE id = ?').bind(p.id).first();
@@ -406,7 +413,7 @@ async function api(req, env, url, ctx) {
 
   if (m === 'POST' && path === 'admin/password') {
     if (env.OPEN_PANEL === '1') fail(403, 'Con el panel abierto no se puede cambiar la contraseña.');
-    const { current, next } = await body(req);
+    const { current, next } = await body(req, 5_000);
     const auth = await env.DB.prepare('SELECT salt, hash FROM auth WHERE id = 1').first();
     if (!same(await hashPassword(String(current || ''), unb64(auth.salt)), auth.hash)) fail(401, 'La contraseña actual no es correcta.');
     if (String(next || '').length < 8) fail(400, 'La nueva contraseña tiene que tener al menos 8 caracteres.');
@@ -421,8 +428,25 @@ async function api(req, env, url, ctx) {
   fail(404, 'No encontrado.');
 }
 
+const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+// cabeceras de seguridad en todas las respuestas (el CSP solo en las páginas HTML)
+function secure(res) {
+  const r = new Response(res.body, res);
+  r.headers.set('X-Content-Type-Options', 'nosniff');
+  r.headers.set('X-Frame-Options', 'DENY');
+  r.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  r.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  r.headers.set('Strict-Transport-Security', 'max-age=31536000');
+  if ((r.headers.get('Content-Type') || '').includes('text/html')) r.headers.set('Content-Security-Policy', CSP);
+  return r;
+}
+
 export default {
-  async fetch(req, env0, ctx) {
+  async fetch(req, env0, ctx) { return secure(await handle(req, env0, ctx)); },
+};
+
+const handle = async (req, env0, ctx) => {
+  {
     const env = withPrefix(env0);
     const url = new URL(req.url);
     if (url.pathname.startsWith('/api/')) {
@@ -447,5 +471,5 @@ export default {
       return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } });
     }
     return env.ASSETS.fetch(req);
-  },
+  }
 };
