@@ -17,7 +17,7 @@ const SERVICES = [
   ['thai', 'Masaje tailandés', 'Masajes', 'Sobre tatami, con estiramientos lentos.', 60, 10, 0, 1, '', 0, 'tatami'],
   ['acu', 'Masaje con acupuntura', 'Masajes', 'Las dos técnicas en una sesión.', 60, 15, 0, 1, '', 0, 'acu'],
   ['madero', 'Maderoterapia con drenaje manual', 'Corporales', 'Rodillos de madera y maniobras manuales.', 60, 15, 0, 1, '', 0, 'madero'],
-  ['facial', 'Limpieza facial', 'Faciales', 'Limpieza, máscara y la cara nueva.', 60, 15, 0, 1, '', 0, 'facial'],
+  ['facial', 'Limpieza facial', 'Faciales', 'Limpieza a fondo y máscara.', 60, 15, 0, 1, '', 0, 'facial'],
   ['hydra', 'Hydra facial', 'Faciales', 'Limpia e hidrata con agua, sin apuro.', 50, 15, 0, 1, '', 0, 'hydra'],
   ['head', 'Head spa', 'Faciales', 'Agua que cae y masaje en la cabeza.', 50, 10, 0, 1, '', 0, 'head'],
   ['sauna', 'Sauna seco', 'Circuito', 'Calor seco, madera y silencio.', 30, 15, 0, 0, '', 0, 'sauna']];
@@ -25,7 +25,7 @@ const GENTE = ['Mariana P.', 'Julieta R.', 'Andrés M.', 'Paula G.', 'Carolina S
 const PLAN = [['masaje', 'lucia', 600], ['facial', 'romina', 630], ['madero', 'carla', 690], ['sauna', '', 720], ['pareja', '', 840], ['hidro', '', 900], ['hydra', 'romina', 960], ['thai', 'sofia', 960], ['pulido', 'carla', 1080], ['acu', 'sofia', 1110]];
 
 // Todo en pocas consultas: el plan gratis de Cloudflare limita cuántas se hacen por pedido.
-const VERSION = 'v4 ';
+const VERSION = 'v5 ';
 export async function ensureDemo(env) {
   const t = now().date, last = await env.DB.prepare("SELECT value FROM spa_kv WHERE key='seed'").first();
   if (last?.value >= VERSION + t) return;

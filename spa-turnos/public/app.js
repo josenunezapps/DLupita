@@ -38,6 +38,8 @@ const banner = () => S.info.demo ? `<div class="demo">Demo de Zenix AR. Reservas
 
 // ---------- cliente ----------
 const store = { get: () => { try { return JSON.parse(localStorage.getItem('spa-turno')); } catch { return null; } }, set: v => { try { v ? localStorage.setItem('spa-turno', JSON.stringify(v)) : localStorage.removeItem('spa-turno'); } catch {} } };
+// Encuadre horizontal de cada foto cuando se recorta en vertical (en %)
+const FOCUS = { tatami: 58, pulido: 53, piedras: 70, hidro: 57, sauna: 56, acu: 60 }, focus = n => `style="--x:${FOCUS[n] ?? 50}%"`;
 const near = d => d === S.info.today ? 'Hoy' : d === add(S.info.today, 1) ? 'Mañana' : fmt(d, { weekday: 'short', day: 'numeric' }).replace(/[.,]/g, '').replace(/^./, c => c.toUpperCase());
 const scenes = () => [...S.info.services].sort((a, b) => !!b.promo - !!a.promo);
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -47,7 +49,7 @@ let spy = null;
 async function home(id) {
   const list = scenes(), mine = store.get(), my = mine && mine.date >= S.info.today ? mine : null;
   app.innerHTML = `<div class="im">${banner()}<div class="stage"><header class="over"><b>${h(S.info.biz.name)}</b><nav>${my ? `<a href="#/turno/${h(my.token)}">Mi turno</a>` : ''}<button id="menu">Servicios</button></nav></header>
-  <div class="feed" id="feed" tabindex="0" aria-label="Experiencias">${list.map((v, i) => `<section class="sc" id="sc-${h(v.id)}" data-id="${h(v.id)}" aria-label="${h(v.name)}"><img src="${pic(v.img || 'solo')}" alt="" ${i > 1 ? 'loading="lazy"' : ''}><div class="tx">
+  <div class="feed" id="feed" tabindex="0" aria-label="Experiencias">${list.map((v, i) => `<section class="sc" id="sc-${h(v.id)}" data-id="${h(v.id)}" aria-label="${h(v.name)}"><img src="${pic(v.img || 'solo')}" ${focus(v.img)} alt="" ${i > 1 ? 'loading="lazy"' : ''}><div class="tx">
     ${v.promo ? `<p class="tagp">${h(v.promo)}</p>` : ''}<h2>${h(v.name)}</h2><p class="d">${h(v.descr)} <span>${v.duration} minutos.</span></p><div class="hs"><i class="ph"></i><i class="ph"></i></div>
     <button class="go" data-go="${h(v.id)}"><span>Reservar</span><span>${price(v)}</span></button>${i === 0 && list.length > 1 ? '<p class="hint">Deslizá para ver más</p>' : ''}</div></section>`).join('')}</div>
   <div class="dots" aria-hidden="true">${list.map(v => `<i data-dot="${h(v.id)}"></i>`).join('')}</div></div></div>`;
@@ -117,7 +119,7 @@ async function ticket(token) {
   let b; try { b = (await api('/api/booking?token=' + encodeURIComponent(token))).booking; } catch (e) { store.set(null); app.innerHTML = `<main class="wrap"><div class="box"><h2>${h(e.message)}</h2><p style="margin-top:14px"><a class="btn" href="#/">Ir al inicio</a></p></div></main>`; return; }
   const off = b.status === 'cancel', plan = [{ s: b.s, e: b.e, service: b.service, who: b.pro ? 'Con ' + b.pro + (b.pro2 ? ' y ' + b.pro2 : '') : '' }, ...b.extras].sort((x, y) => x.s - y.s), sum = b.price ? money(b.price + b.extras.reduce((t, x) => t + x.price, 0)) : 'Precio a consultar';
   if (off) store.set(null); scrollTo(0, 0);
-  app.innerHTML = `<div class="im tkv ${off ? 'off' : ''}">${banner()}<div class="stage"><img class="bg" src="${pic(b.img || 'solo')}" alt=""><i class="scrim"></i><header class="over"><b>${h(S.info.biz.name)}</b><nav><a href="#/">Inicio</a></nav></header><main class="tx"><h1>${off ? 'Turno cancelado' : S.fresh ? 'Te esperamos' : 'Tu turno'}</h1><p class="d">${long(b.date)}</p>
+  app.innerHTML = `<div class="im tkv ${off ? 'off' : ''}">${banner()}<div class="stage"><img class="bg" src="${pic(b.img || 'solo')}" ${focus(b.img)} alt=""><i class="scrim"></i><header class="over"><b>${h(S.info.biz.name)}</b><nav><a href="#/">Inicio</a></nav></header><main class="tx"><h1>${off ? 'Turno cancelado' : S.fresh ? 'Te esperamos' : 'Tu turno'}</h1><p class="d">${long(b.date)}</p>
   <ol class="plan">${plan.map(x => `<li><time>${hm(x.s)}</time><div><strong>${h(x.service)}</strong>${x.who ? h(x.who) + ', ' : ''}hasta las ${hm(x.e)}</div></li>`).join('')}</ol><p class="tkf"><span>${sum}</span><span>Código ${h(b.code)}</span></p>
   ${S.info.demo && !off ? '<a class="go one" href="#/panel">Ver cómo quedó en el panel</a>' : off ? '<a class="go one" href="#/">Reservar otro turno</a>' : ''}${b.status === 'ok' ? '<div class="tka"><button id="cal">Agregar al calendario</button><button id="c">Cancelar turno</button></div>' : ''}</main></div></div>`;
   S.fresh = false; S.seen = b.date; S.code = b.code;

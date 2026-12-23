@@ -1,6 +1,6 @@
 # Demo de turnos para spa (Zenix AR)
 
-Reservas con varias terapeutas y varios box. Un horario se ofrece solo si hay terapeuta **y** box libres a la vez. Sauna e hidrocircuito ocupan solo el espacio. Armada como propuesta para OM Spa (Nordelta), con sus servicios y promos publicados; equipo, box y turnos son de ejemplo. Fotos en `public/img`: pulido, piedras y tatami son del spa (no reutilizarlas para otros clientes); el resto se generó con IA.
+Reservas con varias terapeutas y varios box. Un horario se ofrece solo si hay terapeuta **y** box libres a la vez. Sauna e hidrocircuito ocupan solo el espacio. Armada como propuesta para OM Spa (Nordelta), con sus servicios y promos publicados; equipo, box y turnos son de ejemplo. Las fotos de `public/img` se generaron con IA: no son del local.
 
 - **Clienta:** elige servicio, terapeuta (o cualquiera), día y hora. Puede cancelar desde su enlace.
 - **Administradora:** agenda por terapeuta, por box o en lista; equipo y cuentas, servicios, box, días cerrados.
