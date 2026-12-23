@@ -89,3 +89,10 @@ test('masaje + sauna: dos espacios pegados, se cancela y se mueve junto', async 
 });
 test('20 reservas con sauna a la vez: ningún choque', async () => { const { env, call } = mk(); await call('GET', '/api/info'); const rs = await Promise.all(Array.from({ length: 20 }, (_, i) => call('POST', '/api/bookings', { service: 'pulido', extra: true, date: far, s: 720 + (i % 4) * 30, ...cli }))); assert.ok(rs.every(r => [200, 409].includes(r.status))); assert.equal(clash(env.DB), 0); });
 test('próximos horarios: los que se ofrecen se pueden reservar', async () => { const { call } = mk(); const { next } = (await call('GET', '/api/next')).body; assert.equal(Object.keys(next).length, 12); for (const id of ['hidro', 'pareja', 'thai']) { const x = next[id][1]; assert.equal((await call('POST', '/api/bookings', { service: id, date: x.date, s: x.s, ...cli })).status, 200, id); } });
+test('la administradora suma el sauna desde el panel', async () => {
+  const { env, call, login } = mk(); const ad = await login('admin'), s = (await call('GET', `/api/panel/slots?date=${far}&service=pulido&extra=1`, {}, ad)).body.slots[0];
+  assert.equal((await call('POST', '/api/panel/bookings', { service: 'pulido', extra: true, date: far, s, ...cli }, ad)).status, 200);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) c FROM spa_bookings WHERE origin='panel' AND date=?").get(far).c, 2);
+  await call('POST', '/api/panel/blocks', { ref: 'r:b6', date: far, s: 960, e: 1440 }, ad);
+  assert.ok(!(await call('GET', `/api/panel/slots?date=${far}&service=pulido&extra=1`, {}, ad)).body.slots.includes(1080)); assert.ok((await call('GET', `/api/panel/slots?date=${far}&service=pulido`, {}, ad)).body.slots.includes(1080));
+});

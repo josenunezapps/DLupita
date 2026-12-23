@@ -271,13 +271,13 @@ async function route({ method, path, query = {}, body = {}, token, ip = '-' }, e
     if (!isDate(query.date)) bad('Elegí un día.');
     const b = query.booking ? await own(env, query.booking, admin, mine) : null;
     const svc = b ? await one(env, 'SELECT * FROM spa_services WHERE id=?', b.service_id) : await getService(env, query.service);
-    const kid = b ? await one(env, "SELECT * FROM spa_bookings WHERE parent=? AND status!='cancel'", b.id) : null, x = kid ? await one(env, 'SELECT * FROM spa_services WHERE id=?', kid.service_id) : null;
+    const kid = b ? await one(env, "SELECT * FROM spa_bookings WHERE parent=? AND status!='cancel'", b.id) : null, x = kid ? await one(env, 'SELECT * FROM spa_services WHERE id=?', kid.service_id) : !b && query.extra ? await extraOf(env, svc) : null;
     const w = await world(env, query.date, query.date);
     return { body: { slots: slotsOf(w, svc, query.date, admin ? query.pro || '' : mine, minStart(query.date, false), b?.id, x, kid?.id) } };
   }
   if (is('POST', '/api/panel/bookings')) {
     const svc = await getService(env, body.service);
-    await createBooking(env, svc, { date: body.date, s: body.s, pro: admin ? body.pro || '' : mine, name: body.name, phone: body.phone, note: body.note, origin: 'panel' });
+    await createBooking(env, svc, { date: body.date, s: body.s, pro: admin ? body.pro || '' : mine, name: body.name, phone: body.phone, note: body.note, extra: !!body.extra, origin: 'panel' });
     return { body: { ok: true } };
   }
   let m;
