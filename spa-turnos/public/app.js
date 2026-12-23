@@ -34,7 +34,7 @@ const av = (n, c) => `<span class="av" style="background:${h(c)}" aria-hidden="t
 let here = window.__LOCAL_NAV ? '#/' : null; // la vista previa navega en memoria; la app real, con el hash
 const go = x => { if (here !== null) { here = x; route(); } else if (location.hash === x) route(); else location.hash = x; };
 document.addEventListener('click', e => { const a = here !== null && e.target.closest('a[href^="#/"]'); if (a) { e.preventDefault(); go(a.getAttribute('href')); } });
-const banner = () => S.info.demo ? `<div class="demo">Demo de Zenix AR. Reservas de prueba. <a href="#/panel">Ver el panel</a></div>` : '';
+const banner = () => S.info.demo ? `<div class="demo">Demo de Zenix AR. ${(here ?? location.hash).startsWith('#/panel') ? '<a href="#/">Ver la página de clientes</a>' : 'Reservas de prueba. <a href="#/panel">Ver el panel</a>'}</div>` : '';
 
 // ---------- cliente ----------
 const store = { get: () => { try { return JSON.parse(localStorage.getItem('spa-turno')); } catch { return null; } }, set: v => { try { v ? localStorage.setItem('spa-turno', JSON.stringify(v)) : localStorage.removeItem('spa-turno'); } catch {} } };
