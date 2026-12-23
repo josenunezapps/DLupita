@@ -45,17 +45,47 @@ const scenes = () => [...S.info.services].sort((a, b) => !!b.promo - !!a.promo);
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 let spy = null;
 
+// En la compu, un gesto de rueda o trackpad, o una flecha, pasa una escena entera con un movimiento parejo.
+// En el celu queda el deslizamiento propio del teléfono.
+function desk(feed) {
+  let raf = 0, to = null, quiet = 0, prev = 0, sum = 0;
+  const all = $$('.sc', feed), top = i => all[i].offsetTop, near = () => Math.round(feed.scrollTop / feed.clientHeight);
+  const go = i => {
+    i = Math.max(0, Math.min(all.length - 1, i)); if (i === (to ?? near()) && Math.abs(feed.scrollTop - top(i)) < 2) return;
+    cancelAnimationFrame(raf); to = i; feed.style.scrollSnapType = 'none';
+    const from = feed.scrollTop, ms = calm() ? 0 : 620; let t0 = 0;
+    const step = now => { t0 ||= now; const t = ms ? Math.min(1, (now - t0) / ms) : 1, e = t < .5 ? 4 * t * t * t : 1 - (2 - 2 * t) ** 3 / 2;
+      feed.scrollTop = from + (top(i) - from) * e;
+      if (t < 1) raf = requestAnimationFrame(step); else { to = null; feed.scrollTop = top(i); feed.style.scrollSnapType = ''; } };
+    raf = requestAnimationFrame(step);
+  };
+  const by = d => go((to ?? near()) + d);
+  feed.addEventListener('wheel', e => {
+    if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; e.preventDefault();
+    const d = e.deltaY * (e.deltaMode ? 40 : 1), now = e.timeStamp, fresh = now - quiet > 160 || d * prev < 0 || Math.abs(d) > Math.abs(prev) * 1.6 + 6; // la inercia del trackpad va bajando: no cuenta como otro gesto
+    if (fresh) sum = 0; quiet = now; prev = d; if (to !== null) { sum = NaN; return; }
+    sum += d; if (Math.abs(sum) >= 12) { by(Math.sign(sum)); sum = NaN; }
+  }, { passive: false });
+  feed.addEventListener('keydown', e => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return; const b = e.target.closest('button'), k = e.key;
+    const d = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 }[k] ?? (k === ' ' && !b ? (e.shiftKey ? -1 : 1) : 0);
+    if (d) by(d); else if (k === 'Home') go(0); else if (k === 'End') go(all.length - 1); else return; e.preventDefault();
+  });
+  $('.hint', feed)?.addEventListener('click', () => by(1));
+}
 // Cada servicio es una escena a pantalla completa; se pasa de una a otra deslizando.
 async function home(id) {
   const list = scenes(), mine = store.get(), my = mine && mine.date >= S.info.today ? mine : null;
   app.innerHTML = `<div class="im">${banner()}<div class="stage"><header class="over"><b>${h(S.info.biz.name)}</b><nav>${my ? `<a href="#/turno/${h(my.token)}">Mi turno</a>` : ''}<button id="menu">Servicios</button></nav></header>
   <div class="feed" id="feed" tabindex="0" aria-label="Experiencias">${list.map((v, i) => `<section class="sc" id="sc-${h(v.id)}" data-id="${h(v.id)}" aria-label="${h(v.name)}"><img src="${pic(v.img || 'solo')}" ${focus(v.img)} alt="" ${i > 1 ? 'loading="lazy"' : ''}><div class="tx">
     ${v.promo ? `<p class="tagp">${h(v.promo)}</p>` : ''}<h2>${h(v.name)}</h2><p class="d">${h(v.descr)} <span>${v.duration} minutos.</span></p><div class="hs"><i class="ph"></i><i class="ph"></i></div>
-    <button class="go" data-go="${h(v.id)}"><span>Reservar</span><span>${price(v)}</span></button>${i === 0 && list.length > 1 ? '<p class="hint">Deslizá para ver más</p>' : ''}</div></section>`).join('')}</div>
+    <button class="go" data-go="${h(v.id)}"><span>Reservar</span><span>${price(v)}</span></button>${i === 0 && list.length > 1 ? '<button class="hint">Deslizá para ver más</button>' : ''}</div></section>`).join('')}</div>
   <div class="dots" aria-hidden="true">${list.map(v => `<i data-dot="${h(v.id)}"></i>`).join('')}</div></div></div>`;
   const feed = $('#feed'), mark = x => { S.at = x; $$('.dots i').forEach(d => d.classList.toggle('on', d.dataset.dot === x)); $$('.sc').forEach(s => s.classList.toggle('on', s.dataset.id === x)); const n = $(`.sc.on + .sc img`); if (n) n.loading = 'eager'; };
   spy?.disconnect(); spy = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && mark(e.target.dataset.id)), { root: feed, threshold: .6 }); $$('.sc').forEach(s => spy.observe(s));
   const at = list.some(v => v.id === (id || S.at)) ? id || S.at : list[0].id; $('#sc-' + CSS.escape(at)).scrollIntoView(); mark(at);
+  desk(feed); if (matchMedia('(hover:hover)').matches) feed.focus({ preventScroll: true });
+  const rest = () => $$('.sc > img').forEach(i => { i.loading = 'eager'; i.decode?.().catch(() => {}); }); document.readyState === 'complete' ? setTimeout(rest, 300) : addEventListener('load', () => setTimeout(rest, 300), { once: true });
   $('#menu').onclick = menu; $$('[data-go]').forEach(b => b.onclick = () => reserve(b.dataset.go));
   try { S.next = (await api('/api/next')).next; } catch { S.next = {}; }
   if (!feed.isConnected) return; S.pick = {};
