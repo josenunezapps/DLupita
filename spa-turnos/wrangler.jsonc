@@ -1,9 +1,14 @@
 {
-  "name": "spa-demo",
+  // Demo de turnos para spa (Zenix AR): pantallas (public/) + API (/api/*) en un solo Worker.
+  // Comparte la base D1 "brasero" (la cuenta tiene el tope de 10 bases) usando solo tablas spa_*.
+  "name": "spa-turnos",
   "main": "src/index.js",
   "compatibility_date": "2026-11-01",
   "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
-  "d1_databases": [{ "binding": "DB", "database_name": "spa-demo", "database_id": "PONER_ID_DE_LA_BASE" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "brasero", "database_id": "52c49374-2a1e-413c-b106-316c3108ea79" }],
+  "routes": [{ "pattern": "spa.agendamiturno.com.ar", "custom_domain": true }],
+  "workers_dev": false,
+  // DEMO = "1": datos de ejemplo e ingreso sin contraseña. Para un spa real: "0" y base propia.
   "vars": { "DEMO": "1" },
   "observability": { "enabled": true }
 }

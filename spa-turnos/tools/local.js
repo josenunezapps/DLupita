@@ -1,5 +1,5 @@
 import { handle } from '../src/core.js';
-const KEY = 'spa-demo-1'; let token = '';
+const KEY = 'spa-demo-2'; let token = '';
 const enc = u => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 initSqlJs().then(SQL => {
   let db; try { const v = JSON.parse(localStorage.getItem(KEY)); if (v) { db = new SQL.Database(Uint8Array.from(atob(v.d), c => c.charCodeAt(0))); token = v.t; } } catch {}
