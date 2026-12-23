@@ -73,7 +73,8 @@ async function limit(env, req, prefix, max, msg) {
   return () => env.DB.batch([env.DB.prepare('INSERT INTO usmc_attempts (ip, at) VALUES (?, ?)').bind(ip, now()), env.DB.prepare('DELETE FROM usmc_attempts WHERE at < ?').bind(since)]);
 }
 
-const DEFAULT_SETTINGS = { name: 'Usmcshoes', wa: '', address: '', hours: '', ig: 'zapatos_usmc_', shipping: 0, freeFrom: 0, alias: '', payNote: '', holder: '', cbu: '', bank: '' };
+const THEME_IDS = ['esmeralda', 'bordo', 'azul', 'cuero', 'negro'];
+const DEFAULT_SETTINGS = { name: 'Usmcshoes', wa: '', address: '', hours: '', ig: 'zapatos_usmc_', shipping: 0, freeFrom: 0, alias: '', payNote: '', holder: '', cbu: '', bank: '', theme: 'esmeralda' };
 async function getSettings(env) {
   const r = await env.DB.prepare('SELECT data FROM usmc_settings WHERE id = 1').first();
   return { ...DEFAULT_SETTINGS, ...(r ? JSON.parse(r.data) : {}) };
@@ -315,6 +316,7 @@ async function api(req, env, url, ctx) {
       name: str(s.name, 40) || 'Usmcshoes', wa: str(s.wa, 25), address: str(s.address, 80), hours: str(s.hours, 80), ig: str(s.ig, 40).replace(/[^A-Za-z0-9._]/g, ''),
       shipping: int(s.shipping || 0, 0, 10000000, 'Revisá el costo de envío.'), freeFrom: int(s.freeFrom || 0, 0, 100000000, 'Revisá el envío gratis.'),
       alias: str(s.alias, 40), payNote: str(s.payNote, 90), holder: str(s.holder, 60), bank: str(s.bank, 40), cbu: str(s.cbu, 22).replace(/\D/g, ''),
+      theme: THEME_IDS.includes(s.theme) ? s.theme : 'esmeralda',
     };
     await env.DB.prepare('INSERT INTO usmc_settings (id, data) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data').bind(JSON.stringify(next)).run();
     return json(req, { ok: true });
