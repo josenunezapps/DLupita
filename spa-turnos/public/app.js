@@ -4,9 +4,7 @@ const app = $('#app'), dlg = $('#dlg');
 const h = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const hm = m => String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'), toMin = t => { const [a, b] = String(t).split(':'); return a * 60 + +b; };
 const money = n => n ? '$' + Number(n).toLocaleString('es-AR') : 'A consultar';
-// Fotos: public/img/<nombre>.jpg. Las portadas (solo, amigas, pareja) usan otra foto hasta que exista la propia.
-const HAVE = new Set(['solo', 'amigas', 'pareja']);
-const pic = (n, alt) => { const f = alt && !HAVE.has(n) ? alt : n; return (window.__IMG && window.__IMG[f]) || `img/${encodeURIComponent(f)}.jpg`; };
+const pic = n => (window.__IMG && window.__IMG[n]) || `img/${encodeURIComponent(n)}.jpg`; // public/img/<nombre>.jpg
 const price = v => (v.was > v.price ? `<s>${money(v.was)}</s> ` : '') + money(v.price);
 const D = d => new Date(d + 'T12:00:00Z'), fmt = (d, o) => D(d).toLocaleDateString('es-AR', { timeZone: 'UTC', ...o });
 const long = d => { const t = fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', ''); return t[0].toUpperCase() + t.slice(1); };
@@ -25,9 +23,9 @@ async function api(path, body, method) {
   if (status >= 400) throw new Error(data.error || 'Algo falló.');
   return data;
 }
-const S = { who: '', extra: false, info: null, me: null, svc: null, pro: '', days: [], date: '', s: null, tab: 'agenda', d: '', view: 'pros', base: null };
+const S = { extra: false, info: null, me: null, svc: null, pro: '', days: [], date: '', s: null, tab: 'agenda', d: '', view: 'pros', base: null };
 const close = () => dlg.open && dlg.close();
-function open(title, html) { dlg.innerHTML = `<div class="in"><div class="h"><h2>${title}</h2><button class="x" data-x aria-label="Cerrar">✕</button></div>${html}</div>`; if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; $('[data-x]', dlg).onclick = close; }
+function open(title, html, cls = '') { dlg.className = cls; dlg.innerHTML = `<div class="in"><div class="h"><h2>${title}</h2><button class="x" data-x aria-label="Cerrar">✕</button></div>${html}</div>`; if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; $('[data-x]', dlg).onclick = close; }
 dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
 // Envía un formulario con el botón bloqueado y el error a la vista
 function form(f, fn) { f.onsubmit = async e => { e.preventDefault(); const b = $('button[type=submit],button:not([type])', f), er = $('.err', f); b.disabled = true; er.textContent = ''; try { await fn(Object.fromEntries(new FormData(f)), f); } catch (x) { er.textContent = x.message; } b.disabled = false; }; }
@@ -36,86 +34,95 @@ const av = (n, c) => `<span class="av" style="background:${h(c)}" aria-hidden="t
 let here = window.__LOCAL_NAV ? '#/' : null; // la vista previa navega en memoria; la app real, con el hash
 const go = x => { if (here !== null) { here = x; route(); } else if (location.hash === x) route(); else location.hash = x; };
 document.addEventListener('click', e => { const a = here !== null && e.target.closest('a[href^="#/"]'); if (a) { e.preventDefault(); go(a.getAttribute('href')); } });
-const banner = () => S.info.demo ? `<div class="demo">Demo de Zenix AR para ${h(S.info.biz.name)}. Las reservas son de prueba.</div>` : '';
+const banner = () => S.info.demo ? `<div class="demo">Demo de Zenix AR. Reservas de prueba. <a href="#/panel">Ver el panel</a></div>` : '';
 
 // ---------- cliente ----------
-const WHO = { solo: ['Solo', 'masaje', 'Para vos'], amigas: ['Con amigas', 'hidro', 'Para ir con amigas'], pareja: ['En pareja', 'pulido', 'Para ir en pareja'] };
-const photo = (v, cls = '') => v.img ? `<img class="${cls}" src="${pic(v.img)}" alt="" loading="lazy">` : `<span class="noimg ${cls}" aria-hidden="true">${h(v.name)}</span>`;
-function home() {
-  const { biz, services } = S.info, promos = services.filter(s => s.promo);
-  app.innerHTML = banner() + `<header class="top"><b>${h(biz.name)}</b><a href="#/panel">Entrar al panel</a></header>
-  <h1 class="ask">¿Cómo venís?</h1>
-  <div class="bands">${Object.entries(WHO).map(([k, [t, i]]) => `<button class="band" data-w="${k}" aria-pressed="${S.who === k}"><img src="${pic(k, i)}" alt=""><span>${t}</span></button>`).join('')}</div>
-  ${promos.length ? `<section class="promos"><h2>Promos</h2><div class="rail">${promos.map(s => `<button class="promo" data-id="${h(s.id)}">${photo(s)}<span class="when">${h(s.promo)}</span><span class="pt"><strong>${h(s.name)}</strong><span class="big">${money(s.price)}</span>${s.was > s.price ? `<s>${money(s.was)}</s>` : ''}</span></button>`).join('')}</div></section>` : ''}
-  <main class="wrap" id="lista"></main>
-  <footer><p>${h(biz.name)}</p>${h(biz.address)}</footer>`;
-  $$('.band').forEach(b => b.onclick = () => { S.who = S.who === b.dataset.w ? '' : b.dataset.w; $$('.band').forEach(x => x.setAttribute('aria-pressed', x.dataset.w === S.who)); list(); if (S.who) $('#lista').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); });
-  $$('.promo').forEach(b => b.onclick = () => go('#/reservar/' + b.dataset.id)); list();
+const store = { get: () => { try { return JSON.parse(localStorage.getItem('spa-turno')); } catch { return null; } }, set: v => { try { v ? localStorage.setItem('spa-turno', JSON.stringify(v)) : localStorage.removeItem('spa-turno'); } catch {} } };
+const near = d => d === S.info.today ? 'Hoy' : d === add(S.info.today, 1) ? 'Mañana' : fmt(d, { weekday: 'short', day: 'numeric' }).replace(/[.,]/g, '').replace(/^./, c => c.toUpperCase());
+const scenes = () => [...S.info.services].sort((a, b) => !!b.promo - !!a.promo);
+const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+let spy = null;
+
+// Cada servicio es una escena a pantalla completa; se pasa de una a otra deslizando.
+async function home(id) {
+  const list = scenes(), mine = store.get(), my = mine && mine.date >= S.info.today ? mine : null;
+  app.innerHTML = `<div class="im">${banner()}<div class="stage"><header class="over"><b>${h(S.info.biz.name)}</b><nav>${my ? `<a href="#/turno/${h(my.token)}">Mi turno</a>` : ''}<button id="menu">Servicios</button></nav></header>
+  <div class="feed" id="feed" tabindex="0" aria-label="Experiencias">${list.map((v, i) => `<section class="sc" id="sc-${h(v.id)}" data-id="${h(v.id)}" aria-label="${h(v.name)}"><img src="${pic(v.img || 'solo')}" alt="" ${i > 1 ? 'loading="lazy"' : ''}><div class="tx">
+    ${v.promo ? `<p class="tagp">${h(v.promo)}</p>` : ''}<h2>${h(v.name)}</h2><p class="d">${h(v.descr)} <span>${v.duration} minutos.</span></p><div class="hs"><i class="ph"></i><i class="ph"></i></div>
+    <button class="go" data-go="${h(v.id)}"><span>Reservar</span><span>${price(v)}</span></button>${i === 0 && list.length > 1 ? '<p class="hint">Deslizá para ver más</p>' : ''}</div></section>`).join('')}</div>
+  <div class="dots" aria-hidden="true">${list.map(v => `<i data-dot="${h(v.id)}"></i>`).join('')}</div></div></div>`;
+  const feed = $('#feed'), mark = x => { S.at = x; $$('.dots i').forEach(d => d.classList.toggle('on', d.dataset.dot === x)); $$('.sc').forEach(s => s.classList.toggle('on', s.dataset.id === x)); const n = $(`.sc.on + .sc img`); if (n) n.loading = 'eager'; };
+  spy?.disconnect(); spy = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && mark(e.target.dataset.id)), { root: feed, threshold: .6 }); $$('.sc').forEach(s => spy.observe(s));
+  const at = list.some(v => v.id === (id || S.at)) ? id || S.at : list[0].id; $('#sc-' + CSS.escape(at)).scrollIntoView(); mark(at);
+  $('#menu').onclick = menu; $$('[data-go]').forEach(b => b.onclick = () => reserve(b.dataset.go));
+  try { S.next = (await api('/api/next')).next; } catch { S.next = {}; }
+  if (!feed.isConnected) return; S.pick = {};
+  list.forEach(v => { const n = S.next[v.id] || [], box = $(`#sc-${CSS.escape(v.id)} .hs`); S.pick[v.id] = n[0];
+    box.innerHTML = n.length ? n.map((x, i) => `<button data-i="${i}" aria-pressed="${!i}">${near(x.date)} ${hm(x.s)}</button>`).join('') + '<button data-more>Más</button>' : '<button data-more>Ver horarios</button>';
+    $$('[data-i]', box).forEach(b => b.onclick = () => { S.pick[v.id] = n[b.dataset.i]; $$('[data-i]', box).forEach(x => x.setAttribute('aria-pressed', x === b)); });
+    $('[data-more]', box).onclick = () => choose(v.id); });
 }
-function list() {
-  const w = S.who, all = S.info.services, sel = !w ? all : all.filter(s => (s.people === 2) === (w !== 'solo')), cats = [...new Set(sel.map(s => s.category))];
-  $('#lista').innerHTML = `<div class="lh"><h2>${w ? WHO[w][2] : 'Todos los servicios'}</h2>${w ? '<button class="link" id="todos">Ver todos</button>' : ''}</div>` +
-    cats.map(c => `<section class="cat"><h3>${h(c)}</h3>${sel.filter(s => s.category === c).map(s => `<button class="svc" data-id="${h(s.id)}">${photo(s)}<span class="tx"><strong>${h(s.name)}</strong><span>${h(s.descr)}</span><span class="meta"><b>${money(s.price)}</b> ${s.duration} minutos</span></span></button>`).join('')}</section>`).join('') +
-    (w && w !== 'solo' ? '<p class="muted tip">¿Prefieren algo distinto cada una? Reserven un turno por persona desde todos los servicios.</p>' : '');
-  if (w === 'pareja' && $('.tip')) $('.tip').textContent = '¿Prefieren algo distinto cada uno? Reserven un turno por persona desde todos los servicios.';
-  $$('.svc').forEach(b => b.onclick = () => go('#/reservar/' + b.dataset.id)); if ($('#todos')) $('#todos').onclick = () => { S.who = ''; $$('.band').forEach(x => x.setAttribute('aria-pressed', false)); list(); };
+function menu() {
+  const list = scenes(), cats = [...new Set(list.map(s => s.category))];
+  open('Servicios', cats.map(c => `<section class="cat"><h3>${h(c)}</h3>${list.filter(s => s.category === c).map(s => `<button class="mi" data-id="${h(s.id)}"><img src="${pic(s.img || 'solo')}" alt="" loading="lazy"><span><strong>${h(s.name)}</strong>${s.duration} minutos</span><b>${price(s)}</b></button>`).join('')}</section>`).join('') + `<p class="mf">${h(S.info.biz.address)}<br><a href="#/panel">Entrar al panel</a></p>`, 'sheet');
+  $$('.mi', dlg).forEach(b => b.onclick = () => { close(); $('#sc-' + CSS.escape(b.dataset.id)).scrollIntoView({ behavior: 'auto' }); });
 }
-const total = () => S.svc.price ? money(S.svc.price + (S.extra ? S.svc.extra.price : 0)) : S.extra ? 'A consultar' : money(0);
-async function booking(id) {
-  S.svc = S.info.services.find(s => s.id === id); if (!S.svc) return go('#/');
-  S.pro = ''; S.date = ''; S.s = null; S.extra = false; scrollTo(0, 0);
-  const v = S.svc, pros = S.info.pros.filter(p => p.services.includes(id));
-  app.innerHTML = banner() + `<div class="cover">${photo(v)}<button class="back" aria-label="Volver">←</button><h1>${h(v.name)}</h1></div>
-  <main class="wrap book"><p class="lead">${h(v.descr)}</p><p class="facts"><b>${v.duration}</b> minutos${v.people === 2 ? ', para dos personas' : ''} <span class="pr">${price(v)}</span></p>
-  ${v.extra ? `<label class="extra"><input type="checkbox" id="ex"><span><strong>Sumale ${h(v.extra.name.toLowerCase())}</strong>${v.extra.duration} minutos, justo antes o después del turno</span><b>+ ${money(v.extra.price)}</b></label>` : ''}
-  ${!v.staff ? '' : v.staff === 2 ? '<p class="muted">Buscamos dos terapeutas libres a la vez.</p>' : `<h2>¿Con quién?</h2><div class="pros"><button class="pro" data-p="" aria-pressed="true"><span>Cualquiera<small>Más horarios</small></span></button>${pros.map(p => `<button class="pro" data-p="${h(p.id)}" aria-pressed="false">${av(p.name, p.color)}<span>${h(p.name)}<small>${h(p.title)}</small></span></button>`).join('')}</div>`}
-  <h2>¿Cuándo?</h2><div id="dd"></div></main><div class="bar" id="bar"></div>`;
-  $('.back').onclick = () => go('#/');
+const start = id => { S.svc = S.info.services.find(s => s.id === id); S.pro = ''; S.extra = false; S.days = []; S.date = ''; S.s = null; };
+// Con el horario ya elegido va directo a los datos; si se puede sumar algo, pasa antes por la elección.
+function reserve(id) { const p = S.pick?.[id]; start(id); if (p) { S.date = p.date; S.s = p.s; } if (p && !S.svc.extra) confirmar(); else choose(id, true); }
+function choose(id, keep) {
+  if (!keep) start(id);
+  const v = S.svc, pros = S.info.pros.filter(p => p.services.includes(v.id));
+  open(h(v.name), `<div class="book">${v.extra ? `<label class="extra"><input type="checkbox" id="ex" ${S.extra ? 'checked' : ''}><span><strong>Sumale ${h(v.extra.name.toLowerCase())}</strong>${v.extra.duration} minutos, justo antes o después</span><b>+ ${money(v.extra.price)}</b></label>` : ''}
+  ${v.staff === 1 && pros.length > 1 ? `<h3>¿Con quién?</h3><div class="who"><button data-p="" aria-pressed="${!S.pro}">Cualquiera</button>${pros.map(p => `<button data-p="${h(p.id)}" aria-pressed="${S.pro === p.id}">${h(p.name)}</button>`).join('')}</div>` : ''}
+  <h3>¿Cuándo?</h3><div id="dd"></div></div><div class="bar" id="bar"></div>`, 'sheet');
   if ($('#ex')) $('#ex').onchange = e => { S.extra = e.target.checked; loadDays(); };
-  $$('.pro').forEach(b => b.onclick = () => { S.pro = b.dataset.p; $$('.pro').forEach(x => x.setAttribute('aria-pressed', x === b)); loadDays(); });
+  $$('[data-p]', dlg).forEach(b => b.onclick = () => { S.pro = b.dataset.p; $$('[data-p]', dlg).forEach(x => x.setAttribute('aria-pressed', x === b)); loadDays(); });
   loadDays();
 }
+const total = () => S.svc.price ? money(S.svc.price + (S.extra ? S.svc.extra.price : 0)) : 'A consultar';
 let dayTurn = 0;
 async function loadDays() {
-  const box = $('#dd'), t = ++dayTurn; if (!box) return; if (!S.days.length || !box.innerHTML) box.innerHTML = '<p class="muted">Buscando horarios…</p>'; else box.classList.add('wait');
+  const box = $('#dd'), t = ++dayTurn; if (!box) return; if (!box.innerHTML) box.innerHTML = '<p class="muted">Buscando horarios…</p>'; else box.classList.add('wait');
   try { const r = await api(`/api/days?service=${encodeURIComponent(S.svc.id)}&pro=${encodeURIComponent(S.pro)}${S.extra ? '&extra=1' : ''}`); if (t !== dayTurn || !box.isConnected) return; S.days = r.days; } catch (e) { if (t === dayTurn) box.innerHTML = `<p class="err">${h(e.message)}</p>`; return; }
   box.classList.remove('wait');
-  const ok = S.days.find(d => d.date === S.date && d.slots.length) || S.days.find(d => d.slots.length); S.date = ok ? ok.date : ''; if (!ok || !ok.slots.includes(S.s)) S.s = null; paintDays();
+  const ok = S.days.find(d => d.date === S.date && d.slots.length) || S.days.find(d => d.slots.length); S.date = ok ? ok.date : ''; if (!ok || !ok.slots.includes(S.s)) S.s = null; paintDays(true);
 }
-function paintDays() {
-  const box = $('#dd'), sc = $('.days')?.scrollLeft || 0, day = S.days.find(d => d.date === S.date);
-  const grp = (t, a) => a.length ? `<h3>${t}</h3><div class="slots">${a.map(s => `<button class="slot" data-s="${s}" aria-pressed="${s === S.s}">${hm(s)}</button>`).join('')}</div>` : '';
+function paintDays(first) {
+  const box = $('#dd'), sc = $('.days', box)?.scrollLeft || 0, day = S.days.find(d => d.date === S.date);
+  const grp = (t, a) => a.length ? `<h4>${t}</h4><div class="slots">${a.map(s => `<button class="slot" data-s="${s}" aria-pressed="${s === S.s}">${hm(s)}</button>`).join('')}</div>` : '';
   box.innerHTML = `<div class="days">${S.days.map(d => `<button class="day" data-d="${d.date}" aria-label="${long(d.date)}${d.slots.length ? '' : ', sin lugar'}" aria-pressed="${d.date === S.date}" ${d.slots.length ? '' : 'disabled'}>${fmt(d.date, { weekday: 'short' }).replace('.', '')}<b>${+d.date.slice(8)}</b>${fmt(d.date, { month: 'short' }).replace('.', '')}</button>`).join('')}</div>` +
     (day ? grp('Mañana', day.slots.filter(s => s < 780)) + grp('Tarde', day.slots.filter(s => s >= 780)) : `<p>No quedan horarios en las próximas cuatro semanas. ${S.extra ? 'Probá sin el agregado.' : S.pro ? 'Probá con otra terapeuta.' : 'Escribile al spa.'}</p>`);
-  $('.days').scrollLeft = sc;
-  $$('.day').forEach(b => b.onclick = () => { S.date = b.dataset.d; S.s = null; paintDays(); });
-  $$('.slot').forEach(b => b.onclick = () => { S.s = +b.dataset.s; $$('.slot').forEach(x => x.setAttribute('aria-pressed', x === b)); paintBar(); });
+  const r = $('.days', box), sel = $('.day[aria-pressed=true]', box); r.scrollLeft = first && sel ? sel.offsetLeft - r.offsetLeft - 80 : sc;
+  $$('.day', box).forEach(b => b.onclick = () => { S.date = b.dataset.d; S.s = null; paintDays(); });
+  $$('.slot', box).forEach(b => b.onclick = () => { S.s = +b.dataset.s; $$('.slot', box).forEach(x => x.setAttribute('aria-pressed', x === b)); paintBar(); });
   paintBar();
 }
 function paintBar() {
-  $('#bar').innerHTML = `<div><b>${S.s == null ? 'Elegí un horario' : `${long(S.date).replace(/ de \S+$/, '')}, ${hm(S.s)}`}</b><span>${S.extra ? h(S.svc.name) + ' y ' + h(S.svc.extra.name.toLowerCase()) + ': ' : ''}${total()}</span></div><button class="cta" ${S.s == null ? 'disabled' : ''}>Continuar</button>`;
+  $('#bar').innerHTML = `<div><b>${S.s == null ? 'Elegí un horario' : `${long(S.date).replace(/ de \S+$/, '')}, ${hm(S.s)}`}</b><span>${total()}</span></div><button class="cta" ${S.s == null ? 'disabled' : ''}>Continuar</button>`;
   $('#bar .cta').onclick = confirmar;
 }
 function confirmar() {
   const pro = S.info.pros.find(p => p.id === S.pro), v = S.svc;
-  open('Confirmá tu turno', `<p class="sum"><b>${long(S.date)}, ${hm(S.s)}</b>${h(v.name)}${S.extra ? ' y ' + h(v.extra.name.toLowerCase()) : ''}${pro ? ' con ' + h(pro.name) : ''}<br>${total()}</p>
-  <form><label for="n">Nombre</label><input id="n" name="name" autocomplete="name" maxlength="60" required><label for="t">WhatsApp</label><input id="t" name="phone" type="tel" autocomplete="tel" maxlength="25" placeholder="11 5555 5555" required><label for="o">Algo que debamos saber <small>(opcional)</small></label><textarea id="o" name="note" rows="2" maxlength="300"></textarea><p class="err" role="alert"></p><button class="cta full">Reservar</button></form>`);
-  form($('form', dlg), async f => { try { const r = await api('/api/bookings', { ...f, service: v.id, pro: S.pro, extra: S.extra, date: S.date, s: S.s }); close(); S.fresh = true; go('#/turno/' + r.booking.token); } catch (e) { loadDays(); throw e; } });
+  open('Tus datos', `<div class="sum"><p><b>${h(v.name)}${S.extra ? ' y ' + h(v.extra.name.toLowerCase()) : ''}</b>${long(S.date)}, ${hm(S.s)}${pro ? ', con ' + h(pro.name) : ''}<br>${total()}</p><button class="link" id="chg">Cambiar</button></div>
+  <form><label for="n">Nombre</label><input id="n" name="name" autocomplete="name" maxlength="60" required><label for="t">WhatsApp</label><input id="t" name="phone" type="tel" autocomplete="tel" maxlength="25" placeholder="11 5555 5555" required><label for="o">Algo que debamos saber <small>(opcional)</small></label><textarea id="o" name="note" rows="2" maxlength="300"></textarea><p class="err" role="alert"></p><button class="cta full">Reservar</button></form>`, 'sheet');
+  $('#chg').onclick = () => choose(v.id, true);
+  form($('form', dlg), async f => { const r = await api('/api/bookings', { ...f, service: v.id, pro: S.pro, extra: S.extra, date: S.date, s: S.s }); store.set({ token: r.booking.token, date: r.booking.date }); close(); S.fresh = true; go('#/turno/' + r.booking.token); });
 }
 function ics(b) {
   const at = m => b.date.replace(/-/g, '') + 'T' + hm(m).replace(':', '') + '00', esc = t => t.replace(/([,;\\])/g, '\\$1'), all = [b, ...b.extras];
-  const u = new Date(); return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Zenix AR//Turnos//ES', 'BEGIN:VEVENT', 'UID:' + b.code + b.date + '@agendamiturno', 'DTSTAMP:' + u.toISOString().replace(/[-:]|\.\d+/g, ''), 'DTSTART;TZID=America/Argentina/Buenos_Aires:' + at(Math.min(...all.map(x => x.s))), 'DTEND;TZID=America/Argentina/Buenos_Aires:' + at(Math.max(...all.map(x => x.e))), 'SUMMARY:' + esc(all.map(x => x.service).join(' y ') + ' en ' + S.info.biz.name), 'LOCATION:' + esc(S.info.biz.address), 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Zenix AR//Turnos//ES', 'BEGIN:VEVENT', 'UID:' + b.code + b.date + '@agendamiturno', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]|\.\d+/g, ''), 'DTSTART;TZID=America/Argentina/Buenos_Aires:' + at(Math.min(...all.map(x => x.s))), 'DTEND;TZID=America/Argentina/Buenos_Aires:' + at(Math.max(...all.map(x => x.e))), 'SUMMARY:' + esc(all.map(x => x.service).join(' y ') + ' en ' + S.info.biz.name), 'LOCATION:' + esc(S.info.biz.address), 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
 }
 async function ticket(token) {
-  let b; try { b = (await api('/api/booking?token=' + encodeURIComponent(token))).booking; } catch (e) { app.innerHTML = `<main class="wrap"><div class="box"><h2>${h(e.message)}</h2><p style="margin-top:14px"><a class="btn" href="#/">Ir al inicio</a></p></div></main>`; return; }
-  const off = b.status === 'cancel', plan = [{ s: b.s, e: b.e, service: b.service, who: b.pro ? 'Con ' + b.pro + (b.pro2 ? ' y ' + b.pro2 : '') : '' }, ...b.extras].sort((x, y) => x.s - y.s), sum = b.price ? money(b.price + b.extras.reduce((t, x) => t + x.price, 0)) : 'Precio a consultar'; scrollTo(0, 0);
-  app.innerHTML = banner() + `<main class="tk ${off ? 'off' : ''}"><div class="wrap"><h1>${off ? 'Turno cancelado' : S.fresh ? 'Listo, te esperamos' : 'Tu turno'}</h1><p class="tkd">${long(b.date)}</p>
-  <ol class="plan">${plan.map(x => `<li><time>${hm(x.s)}</time><div><strong>${h(x.service)}</strong>${x.who ? h(x.who) + ', ' : ''}hasta las ${hm(x.e)}</div></li>`).join('')}</ol>
-  <p class="tkf"><span>${sum}</span><span>Código ${h(b.code)}</span></p></div></main>
-  <div class="wrap acts" style="padding-bottom:50px">${S.info.demo && !off ? '<a class="btn full" href="#/panel">Ver cómo quedó en el panel</a>' : ''}${b.status === 'ok' ? '<button class="btn alt full" id="cal">Agregar al calendario</button>' : ''}<a class="btn alt full" href="#/">${off ? 'Reservar otro turno' : 'Volver al inicio'}</a>${b.status === 'ok' ? '<button class="link" id="c">Cancelar turno</button>' : ''}</div>`;
+  let b; try { b = (await api('/api/booking?token=' + encodeURIComponent(token))).booking; } catch (e) { store.set(null); app.innerHTML = `<main class="wrap"><div class="box"><h2>${h(e.message)}</h2><p style="margin-top:14px"><a class="btn" href="#/">Ir al inicio</a></p></div></main>`; return; }
+  const off = b.status === 'cancel', plan = [{ s: b.s, e: b.e, service: b.service, who: b.pro ? 'Con ' + b.pro + (b.pro2 ? ' y ' + b.pro2 : '') : '' }, ...b.extras].sort((x, y) => x.s - y.s), sum = b.price ? money(b.price + b.extras.reduce((t, x) => t + x.price, 0)) : 'Precio a consultar';
+  if (off) store.set(null); scrollTo(0, 0);
+  app.innerHTML = `<div class="im tkv ${off ? 'off' : ''}">${banner()}<div class="stage"><img class="bg" src="${pic(b.img || 'solo')}" alt=""><i class="scrim"></i><header class="over"><b>${h(S.info.biz.name)}</b><nav><a href="#/">Inicio</a></nav></header><main class="tx"><h1>${off ? 'Turno cancelado' : S.fresh ? 'Te esperamos' : 'Tu turno'}</h1><p class="d">${long(b.date)}</p>
+  <ol class="plan">${plan.map(x => `<li><time>${hm(x.s)}</time><div><strong>${h(x.service)}</strong>${x.who ? h(x.who) + ', ' : ''}hasta las ${hm(x.e)}</div></li>`).join('')}</ol><p class="tkf"><span>${sum}</span><span>Código ${h(b.code)}</span></p>
+  ${S.info.demo && !off ? '<a class="go one" href="#/panel">Ver cómo quedó en el panel</a>' : off ? '<a class="go one" href="#/">Reservar otro turno</a>' : ''}${b.status === 'ok' ? '<div class="tka"><button id="cal">Agregar al calendario</button><button id="c">Cancelar turno</button></div>' : ''}</main></div></div>`;
   S.fresh = false; S.seen = b.date; S.code = b.code;
   if ($('#cal')) $('#cal').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics(b)], { type: 'text/calendar' })); a.download = 'turno.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
-  if ($('#c')) $('#c').onclick = () => { open('¿Cancelar el turno?', `<p style="margin-top:10px">${b.extras.length ? 'Se cancela todo y los horarios quedan libres.' : 'El horario queda libre para otra persona.'}</p><div class="acts"><button class="btn warn" id="y">Sí, cancelar</button><button class="btn alt" id="no">Mantener el turno</button></div>`); $('#no').onclick = close; $('#y').onclick = guard(async () => { await api('/api/booking/cancel', { token }); close(); ticket(token); }); };
+  if ($('#c')) $('#c').onclick = () => { open('¿Cancelar el turno?', `<p style="margin-top:10px">${b.extras.length ? 'Se cancela todo y los horarios quedan libres.' : 'El horario queda libre para otra persona.'}</p><div class="acts"><button class="btn warn" id="y">Sí, cancelar</button><button class="btn alt" id="no">Mantener el turno</button></div>`, 'sheet'); $('#no').onclick = close; $('#y').onclick = guard(async () => { await api('/api/booking/cancel', { token }); close(); ticket(token); }); };
 }
 
 // ---------- ingreso ----------
@@ -238,7 +245,7 @@ V.ajustes = async () => {
   if ($('#rs')) $('#rs').onclick = guard(async e => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Sí, volver a los datos de ejemplo'; return; } await api('/api/panel/reset-demo', {}); S.me = null; S.seen = ''; S.info = await api('/api/info'); toast('Demo reiniciada'); login(); });
 };
 
-async function route() { close(); const [, a, b] = (here ?? location.hash).split('/'); document.title = 'Turnos en ' + S.info.biz.name; if (a === 'reservar') booking(decodeURIComponent(b || '')); else if (a === 'turno') ticket(b); else if (a === 'panel') { scrollTo(0, 0); if (S.seen) S.d = S.seen; panel(); } else { scrollTo(0, 0); home(); } }
+async function route() { close(); const [, a, b] = (here ?? location.hash).split('/'); document.title = 'Turnos en ' + S.info.biz.name; if (a === 'reservar') home(decodeURIComponent(b || '')); else if (a === 'turno') ticket(b); else if (a === 'panel') { scrollTo(0, 0); if (S.seen) S.d = S.seen; panel(); } else { scrollTo(0, 0); home(); } }
 window.__start = async () => { try { S.info = await api('/api/info'); S.me = (await api('/api/me')).me; addEventListener('hashchange', route); route(); } catch (e) { app.innerHTML = `<main class="wrap"><p class="box">${h(e.message)}</p></main>`; } };
 if (!window.__WAIT) window.__start();
 })();

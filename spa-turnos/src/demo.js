@@ -9,23 +9,23 @@ const ROOMS = [['b1', 'Box 1', 'Una camilla', 'masaje pulido piedras madero acu'
   ['b6', 'Sauna', 'Sauna seco', 'sauna'], ['b7', 'Jacuzzi', 'Terraza', 'hidro']];
 // Los precios y promos son los publicados por el spa en diciembre de 2026. Precio 0 = "A consultar". Las duraciones que no publica son de ejemplo.
 const SERVICES = [
-  ['masaje', 'Masaje de 50 minutos', 'Masajes', 'Un rato para soltar tensiones.', 50, 10, 65000, 1, 'Promo de diciembre', 80000, 'masaje'],
+  ['hidro', 'Hidrocircuito para dos', 'Circuito', 'Agua tibia y burbujas en la terraza, frente al canal.', 120, 30, 200000, 0, 'Promo de diciembre', 245000, 'hidro', 2],
+  ['masaje', 'Masaje de 50 minutos', 'Masajes', 'Manos expertas y un rato para soltar el día.', 50, 10, 65000, 1, 'Promo de diciembre', 80000, 'masaje'],
   ['pulido', 'Masaje con pulido corporal', 'Masajes', 'Exfolia la piel y relaja en el mismo turno.', 50, 15, 100000, 1, 'Promo de diciembre y enero', 125000, 'pulido', 1, 'sauna', 10000],
-  ['hidro', 'Hidrocircuito para dos', 'Circuito', 'OM Relax, en la terraza con jacuzzi.', 120, 30, 200000, 0, 'Promo de diciembre', 245000, 'hidro', 2],
-  ['pareja', 'Masaje para dos', 'Masajes', 'Dos camillas y dos terapeutas, al mismo tiempo.', 50, 15, 0, 2, '', 0, 'dos', 2],
-  ['piedras', 'Piedras calientes', 'Masajes', 'Calor profundo en los músculos.', 60, 15, 0, 1, '', 0, 'piedras'],
-  ['thai', 'Masaje tailandés', 'Masajes', 'Sobre tatami, con estiramientos.', 60, 10, 0, 1, '', 0, 'tatami'],
+  ['pareja', 'Masaje para dos', 'Masajes', 'Dos camillas, dos terapeutas y el mismo momento.', 50, 15, 0, 2, '', 0, 'dos', 2],
+  ['piedras', 'Piedras calientes', 'Masajes', 'Calor que afloja, de a poco.', 60, 15, 0, 1, '', 0, 'piedras'],
+  ['thai', 'Masaje tailandés', 'Masajes', 'Sobre tatami, con estiramientos lentos.', 60, 10, 0, 1, '', 0, 'tatami'],
   ['acu', 'Masaje con acupuntura', 'Masajes', 'Las dos técnicas en una sesión.', 60, 15, 0, 1, '', 0, 'acu'],
-  ['madero', 'Maderoterapia con drenaje manual', 'Corporales', 'Con elementos de madera.', 60, 15, 0, 1, '', 0, 'madero'],
-  ['facial', 'Limpieza facial', 'Faciales', 'Limpieza y máscara.', 60, 15, 0, 1, '', 0, 'facial'],
-  ['hydra', 'Hydra facial', 'Faciales', 'Limpieza e hidratación con equipo.', 50, 15, 0, 1, '', 0, 'hydra'],
-  ['head', 'Head spa', 'Faciales', 'Cuidado y masaje del cuero cabelludo.', 50, 10, 0, 1, '', 0, 'head'],
-  ['sauna', 'Sauna seco', 'Circuito', 'Turno propio, sin terapeuta.', 30, 15, 0, 0, '', 0, 'sauna']];
+  ['madero', 'Maderoterapia con drenaje manual', 'Corporales', 'Rodillos de madera y maniobras manuales.', 60, 15, 0, 1, '', 0, 'madero'],
+  ['facial', 'Limpieza facial', 'Faciales', 'Limpieza, máscara y la cara nueva.', 60, 15, 0, 1, '', 0, 'facial'],
+  ['hydra', 'Hydra facial', 'Faciales', 'Limpia e hidrata con agua, sin apuro.', 50, 15, 0, 1, '', 0, 'hydra'],
+  ['head', 'Head spa', 'Faciales', 'Agua que cae y masaje en la cabeza.', 50, 10, 0, 1, '', 0, 'head'],
+  ['sauna', 'Sauna seco', 'Circuito', 'Calor seco, madera y silencio.', 30, 15, 0, 0, '', 0, 'sauna']];
 const GENTE = ['Mariana P.', 'Julieta R.', 'Andrés M.', 'Paula G.', 'Carolina S.', 'Diego T.', 'Valeria L.', 'Noelia B.', 'Martín C.', 'Florencia A.'];
 const PLAN = [['masaje', 'lucia', 600], ['facial', 'romina', 630], ['madero', 'carla', 690], ['sauna', '', 720], ['pareja', '', 840], ['hidro', '', 900], ['hydra', 'romina', 960], ['thai', 'sofia', 960], ['pulido', 'carla', 1080], ['acu', 'sofia', 1110]];
 
 // Todo en pocas consultas: el plan gratis de Cloudflare limita cuántas se hacen por pedido.
-const VERSION = 'v3 ';
+const VERSION = 'v4 ';
 export async function ensureDemo(env) {
   const t = now().date, last = await env.DB.prepare("SELECT value FROM spa_kv WHERE key='seed'").first();
   if (last?.value >= VERSION + t) return;

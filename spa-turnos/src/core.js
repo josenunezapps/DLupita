@@ -156,11 +156,11 @@ export async function createBooking(env, svc, a) {
   await place(env, svc, { ...a, extra }, (id, b, xid, x) => [ins(id, token, b, svc, svc.price, ''), ...(x ? [ins(xid, uid(16), x, extra, svc.extra_price, id)] : [])]);
   return token;
 }
-const VISTA = `SELECT b.*, s.name service, s.staff, s.duration, COALESCE(p.name,'') pro, COALESCE(p.color,'#7A4B25') color, COALESCE(p2.name,'') pro2, COALESCE(p2.color,'') color2, r.name room
+const VISTA = `SELECT b.*, s.name service, s.img, s.staff, s.duration, COALESCE(p.name,'') pro, COALESCE(p.color,'#7A4B25') color, COALESCE(p2.name,'') pro2, COALESCE(p2.color,'') color2, r.name room
   FROM spa_bookings b JOIN spa_services s ON s.id=b.service_id LEFT JOIN spa_pros p ON p.id=b.pro_id LEFT JOIN spa_pros p2 ON p2.id=b.pro2_id JOIN spa_rooms r ON r.id=b.room_id`;
 const kids = (env, id) => all(env, VISTA + " WHERE b.parent=? AND b.status!='cancel' ORDER BY b.s", id);
 const clientView = async (env, b) => ({ ...forClient(b), extras: (await kids(env, b.id)).map(x => ({ service: x.service, s: x.s, e: x.e, price: x.price })) });
-const forClient = b => ({ code: b.code, token: b.token, date: b.date, s: b.s, e: b.e, service: b.service, pro: b.pro, pro2: b.pro2, price: b.price, status: b.status, client: b.client });
+const forClient = b => ({ code: b.code, token: b.token, date: b.date, s: b.s, e: b.e, service: b.service, pro: b.pro, pro2: b.pro2, price: b.price, status: b.status, client: b.client, img: b.img });
 
 // ---------- cuentas ----------
 async function openSession(env, user) {
@@ -196,6 +196,11 @@ async function route({ method, path, query = {}, body = {}, token, ip = '-' }, e
   if (is('GET', '/api/days')) {
     const svc = await getService(env, query.service), w = await world(env, n.date, addDays(n.date, DIAS - 1)), x = query.extra ? await extraOf(env, svc) : null;
     return { body: { days: Array.from({ length: DIAS }, (_, i) => { const d = addDays(n.date, i); return { date: d, slots: slotsOf(w, svc, d, query.pro || '', minStart(d, true), '', x) }; }) } };
+  }
+  if (is('GET', '/api/next')) { // primer horario libre de los dos próximos días con lugar, por servicio
+    const [svcs, w] = await Promise.all([all(env, 'SELECT * FROM spa_services WHERE active=1'), world(env, n.date, addDays(n.date, DIAS - 1))]), next = {};
+    for (const v of svcs) { const o = next[v.id] = []; for (let i = 0; i < DIAS && o.length < 2; i++) { const d = addDays(n.date, i), s = slotsOf(w, v, d, '', minStart(d, true))[0]; if (s != null) o.push({ date: d, s }); } }
+    return { body: { next } };
   }
   if (is('POST', '/api/bookings')) {
     await limit(env, 'book:' + ip, 12, 3600);
