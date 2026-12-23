@@ -17,7 +17,7 @@
 <meta name="twitter:card" content="summary_large_image">
 
 <link rel="preload" as="image" href="img/hero.webp" fetchpriority="high">
-<script>var THEMES={esmeralda:["Esmeralda","#0f7a5c"],bordo:["Bordó","#6e1f2b"],azul:["Azul marino","#1f3a5f"],cuero:["Cuero","#7b4a2a"],negro:["Negro","#1d1f23"]};function applyTheme(t){if(!THEMES[t])t="esmeralda";var h=document.documentElement;if(t==="esmeralda")h.removeAttribute("data-theme");else h.setAttribute("data-theme",t);var m=document.querySelector('meta[name="theme-color"]:not([media])');if(m)m.setAttribute("content",THEMES[t][1]);try{localStorage.setItem("usmc-theme",t)}catch(e){}}try{applyTheme(localStorage.getItem("usmc-theme"))}catch(e){}</script>
+<script>var THEMES={esmeralda:["Esmeralda","#0f7a5c"],bordo:["Bordó","#6e1f2b"],azul:["Azul marino","#1f3a5f"],cuero:["Cuero","#7b4a2a"],negro:["Negro","#1d1f23"]};function applyTheme(t){if(!THEMES[t])t="esmeralda";var h=document.documentElement;if(t==="esmeralda")h.removeAttribute("data-theme");else h.setAttribute("data-theme",t);var m=document.querySelector('meta[name="theme-color"]:not([media])');if(m)m.setAttribute("content",THEMES[t][1]);try{localStorage.setItem("usmc-theme",t)}catch(e){}}function applySettingsTheme(t){try{if(localStorage.getItem("usmc-theme-pick"))return}catch(e){}applyTheme(t)}try{applyTheme(localStorage.getItem("usmc-theme-pick")||localStorage.getItem("usmc-theme"))}catch(e){}</script>
 <script>window.__cat=fetch("api/catalog").then(function(r){return r.ok?r.json():Promise.reject()});window.__cat.catch(function(){})</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -356,6 +356,13 @@ table.gt{border-collapse:collapse;width:100%;font-size:15px}.gt th,.gt td{paddin
 .pm-b .d{white-space:pre-line}
 .card .d{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.4}
 .thm{display:flex;gap:4px;flex-wrap:wrap}.thm label{position:relative;cursor:pointer;text-align:center;font-size:11.5px;color:var(--muted);width:52px}.thm input{position:absolute;opacity:0;pointer-events:none}.thm i{display:block;width:44px;height:44px;border-radius:50%;margin:0 auto 6px;border:3px solid #fff;box-shadow:0 0 0 1px var(--line)}.thm input:checked+i{box-shadow:0 0 0 3px var(--g)}.thm input:focus-visible+i{outline:2px solid var(--ink);outline-offset:3px}
+.thp{position:fixed;left:14px;bottom:14px;z-index:30}.thp[hidden]{display:none}
+.thp>button{display:flex;align-items:center;gap:8px;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:9px 14px 9px 10px;font-size:13px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.18);cursor:pointer}
+.thp>button i{width:20px;height:20px;border-radius:50%;background:var(--g);display:block}
+.thp-m{position:absolute;left:0;bottom:50px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px;box-shadow:0 12px 34px rgba(0,0,0,.2);width:min(272px,calc(100vw - 28px))}.thp-m[hidden]{display:none}
+.thp-m small{display:block;color:var(--muted);font-size:12px;margin-bottom:10px;line-height:1.35}
+.thp-m div{display:flex;gap:6px;justify-content:space-between}.thp-m label{cursor:pointer;text-align:center;font-size:11px;color:var(--muted);width:48px}
+.thp-m input{position:absolute;opacity:0;pointer-events:none}.thp-m label i{display:block;width:38px;height:38px;border-radius:50%;margin:0 auto 4px;border:3px solid #fff;box-shadow:0 0 0 1px var(--line)}.thp-m input:checked+i{box-shadow:0 0 0 3px var(--g)}
 .qty button:disabled{color:#b9bec5;cursor:not-allowed}
 .ci small.lim{display:block;color:var(--warn);font-weight:600;margin-top:2px}
 .contact{padding:0 0 56px;background:#fff}
@@ -446,7 +453,7 @@ const stockOf=(p,t)=>Math.max(0,+p.stock?.[t]||0);
 const API='api/';
 let TOKEN='';try{TOKEN=localStorage.getItem('usmc-token')||''}catch{}
 let db={products:[],orders:[],waitlist:[],settings:{name:'Usmcshoes',wa:'',address:'',hours:'',shipping:0,freeFrom:0,alias:'',payNote:'',holder:'',cbu:'',bank:''}};
-try{const c=JSON.parse(localStorage.getItem('usmc-cat-v1')||'null');if(c&&Array.isArray(c.products)&&c.products.length){db.products=c.products;db.settings=c.settings||db.settings;applyTheme(db.settings.theme)}}catch{}
+try{const c=JSON.parse(localStorage.getItem('usmc-cat-v1')||'null');if(c&&Array.isArray(c.products)&&c.products.length){db.products=c.products;db.settings=c.settings||db.settings;applySettingsTheme(db.settings.theme)}}catch{}
 let pending=0,loaded=!!db.products.length,loadErr=false,adminSynced=false,lastSig='';
 async function api(path,opt={}){
   const r=await fetch(API+path,{method:opt.method||'GET',headers:{'Content-Type':'application/json',...(TOKEN?{Authorization:'Bearer '+TOKEN}:{})},body:opt.body?JSON.stringify(opt.body):undefined});
@@ -460,7 +467,7 @@ async function refresh(){
   if(pending>0)return;
   try{
     if(adminMode()){const d=await api('admin/data');if(pending>0)return;db=d;if(!adminSynced){adminSynced=true;window.__syncSeen&&window.__syncSeen()}}
-    else{let d=null;if(window.__cat){const c=window.__cat;window.__cat=null;try{d=await c}catch{}}if(!d)d=await api('catalog');if(pending>0)return;db.products=d.products;db.settings=d.settings;applyTheme(db.settings.theme);try{localStorage.setItem('usmc-cat-v1',JSON.stringify(d))}catch{}}
+    else{let d=null;if(window.__cat){const c=window.__cat;window.__cat=null;try{d=await c}catch{}}if(!d)d=await api('catalog');if(pending>0)return;db.products=d.products;db.settings=d.settings;applySettingsTheme(db.settings.theme);try{localStorage.setItem('usmc-cat-v1',JSON.stringify(d))}catch{}}
     const sig=JSON.stringify(adminMode()?db:[db.products,db.settings]);if(loaded&&sig===lastSig)return;lastSig=sig;setTimeout(()=>window.openDeep&&window.openDeep(true));
     loaded=true;loadErr=false;
   }catch(e){if(!loaded)loadErr=true}
@@ -706,6 +713,17 @@ document.addEventListener('submit',e=>{
 $('#q').addEventListener('input',e=>{query=e.target.value;renderGrid()});
 $('#talle-filter').addEventListener('change',e=>{talle=e.target.value;renderGrid()});
 $('#sort').addEventListener('change',e=>{sort=e.target.value;renderGrid()});
+/* selector de color para probar la demo (poner SHOW_THEME_PICKER=false al lanzar la tienda real) */
+const SHOW_THEME_PICKER=true;
+(function(){if(!SHOW_THEME_PICKER)return;const w=document.createElement('div');w.className='thp';
+  const cur=()=>{try{return localStorage.getItem('usmc-theme-pick')||localStorage.getItem('usmc-theme')||'esmeralda'}catch{return 'esmeralda'}};
+  w.innerHTML=`<div class="thp-m" hidden><small>Probá cómo queda la tienda con otro color. El dueño lo elige en Ajustes del panel.</small><div>${Object.entries(THEMES).map(([k,v])=>`<label><input type="radio" name="thp" value="${k}"><i style="background:${v[1]}"></i>${v[0].replace(' marino','')}</label>`).join('')}</div></div><button type="button" aria-expanded="false"><i></i>Colores</button>`;
+  document.body.appendChild(w);const m=w.querySelector('.thp-m'),b=w.querySelector('button');
+  const sync=()=>{const c=cur();w.querySelectorAll('input').forEach(i=>i.checked=i.value===c)};
+  b.addEventListener('click',()=>{m.hidden=!m.hidden;b.setAttribute('aria-expanded',!m.hidden);sync()});
+  w.addEventListener('change',e=>{if(e.target.name!=='thp')return;try{localStorage.setItem('usmc-theme-pick',e.target.value)}catch{}applyTheme(e.target.value)});
+  document.addEventListener('click',e=>{if(!w.contains(e.target)){m.hidden=true;b.setAttribute('aria-expanded','false')}});
+  const vis=()=>{w.hidden=location.hash.startsWith('#admin')};vis();addEventListener('hashchange',vis)})();
 addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset?.zoom){e.preventDefault();openZoom(+e.target.dataset.zoom);return}if(e.key==='Escape'&&$('#drawer').classList.contains('on'))closeCart()});
 rerender();
 
@@ -957,7 +975,7 @@ document.addEventListener('submit',e=>{
   if(e.target.id==='pf2'){e.preventDefault();const plan=paPlan();if(!plan.length){toast('No hay productos para ajustar');return}const ups=plan.map(({p,to})=>({id:p.id,price:to}));dlgPa().close();act(()=>api('admin/prices',{method:'POST',body:{updates:ups}}),`Precios actualizados en ${plan.length} productos`);return}
   if(e.target.id==='lg'){e.preventDefault();const box=e.target;api('login',{method:'POST',body:{password:box.pw.value}}).then(d=>{TOKEN=d.token;try{localStorage.setItem('usmc-token',TOKEN)}catch{}adminSynced=false;draw();refresh();pushCheck()}).catch(err=>{toast(err.message);box.pw.value=''})}
   else if(e.target.id==='pwf'){e.preventDefault();const f=e.target;if(f.next.value!==f.next2.value){toast('Las contraseñas nuevas no coinciden');return}act(()=>api('admin/password',{method:'POST',body:{current:f.current.value,next:f.next.value}}),'Contraseña cambiada').then(()=>{const x=$('#pwf');if(x)x.reset()})}
-  else if(e.target.id==='sf'){e.preventDefault();const f=e.target;const sv={name:f.name.value.trim()||'Usmcshoes',wa:f.wa.value.trim(),address:f.address.value.trim(),hours:f.hours.value.trim(),ig:f.ig.value.trim().replace(/^@/,''),alias:f.alias.value.trim(),payNote:f.payNote.value.trim(),holder:f.holder.value.trim(),bank:f.bank.value.trim(),cbu:f.cbu.value.replace(/\D/g,''),shipping:Math.max(0,+f.shipping.value||0),freeFrom:Math.max(0,+f.freeFrom.value||0),theme:(f.theme&&f.theme.value)||'esmeralda'};Object.assign(db.settings,sv);act(()=>api('admin/settings',{method:'PUT',body:{settings:sv}}),'Ajustes guardados')}
+  else if(e.target.id==='sf'){e.preventDefault();const f=e.target;const sv={name:f.name.value.trim()||'Usmcshoes',wa:f.wa.value.trim(),address:f.address.value.trim(),hours:f.hours.value.trim(),ig:f.ig.value.trim().replace(/^@/,''),alias:f.alias.value.trim(),payNote:f.payNote.value.trim(),holder:f.holder.value.trim(),bank:f.bank.value.trim(),cbu:f.cbu.value.replace(/\D/g,''),shipping:Math.max(0,+f.shipping.value||0),freeFrom:Math.max(0,+f.freeFrom.value||0),theme:(f.theme&&f.theme.value)||'esmeralda'};try{localStorage.removeItem('usmc-theme-pick')}catch{}Object.assign(db.settings,sv);act(()=>api('admin/settings',{method:'PUT',body:{settings:sv}}),'Ajustes guardados')}
   else if(e.target.id==='ef'){
     e.preventDefault();const f=e.target,v=n=>f[n].value.trim();
     if(!v('name')){f.name.focus();toast('Poné un nombre');return}
