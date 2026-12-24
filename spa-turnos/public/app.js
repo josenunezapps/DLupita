@@ -100,13 +100,15 @@ function menu() {
   $$('.mi', dlg).forEach(b => b.onclick = () => { close(); $('#sc-' + CSS.escape(b.dataset.id)).scrollIntoView({ behavior: 'auto' }); });
 }
 const start = id => { S.svc = S.info.services.find(s => s.id === id); S.pro = ''; S.extra = false; S.days = []; S.date = ''; S.s = null; };
-// Con el horario ya elegido va directo a los datos; si se puede sumar algo, pasa antes por la elección.
-function reserve(id) { const p = S.pick?.[id]; start(id); if (p) { S.date = p.date; S.s = p.s; } if (p && !S.svc.extra) confirmar(); else choose(id, true); }
+const prosOf = v => S.info.pros.filter(p => p.services.includes(v.id)), elige = v => v.staff === 1 && prosOf(v).length > 1;
+// Con el horario ya elegido va directo a los datos; si se puede elegir profesional o sumar algo, pasa antes por la elección.
+function reserve(id) { const p = S.pick?.[id]; start(id); if (p) { S.date = p.date; S.s = p.s; } if (p && !S.svc.extra && !elige(S.svc)) confirmar(); else choose(id, true); }
+const quien = v => { const p = prosOf(v); return v.staff === 2 ? 'Te atienden dos profesionales' : v.staff === 1 && p.length === 1 ? 'Te atiende ' + h(p[0].name) : ''; };
 function choose(id, keep) {
   if (!keep) start(id);
-  const v = S.svc, pros = S.info.pros.filter(p => p.services.includes(v.id));
+  const v = S.svc, pros = prosOf(v);
   open(h(v.name), `<div class="book">${v.extra ? `<label class="extra"><input type="checkbox" id="ex" ${S.extra ? 'checked' : ''}><span><strong>Sumale ${h(v.extra.name.toLowerCase())}</strong>${v.extra.duration} minutos, justo antes o después</span><b>+ ${money(v.extra.price)}</b></label>` : ''}
-  ${v.staff === 1 && pros.length > 1 ? `<h3>¿Con quién?</h3><div class="who"><button data-p="" aria-pressed="${!S.pro}">Cualquiera</button>${pros.map(p => `<button data-p="${h(p.id)}" aria-pressed="${S.pro === p.id}">${h(p.name)}</button>`).join('')}</div>` : ''}
+  ${elige(v) ? `<h3>¿Con qué profesional?</h3><div class="who"><button data-p="" aria-pressed="${!S.pro}">Cualquiera</button>${pros.map(p => `<button data-p="${h(p.id)}" aria-pressed="${S.pro === p.id}">${h(p.name)}</button>`).join('')}</div>` : quien(v) ? `<p class="quien">${quien(v)}</p>` : ''}
   <h3>¿Cuándo?</h3><div id="dd"></div></div><div class="bar" id="bar"></div>`, 'sheet');
   if ($('#ex')) $('#ex').onchange = e => { S.extra = e.target.checked; loadDays(); };
   $$('[data-p]', dlg).forEach(b => b.onclick = () => { S.pro = b.dataset.p; $$('[data-p]', dlg).forEach(x => x.setAttribute('aria-pressed', x === b)); loadDays(); });
@@ -136,7 +138,7 @@ function paintBar() {
 }
 function confirmar() {
   const pro = S.info.pros.find(p => p.id === S.pro), v = S.svc;
-  open('Tus datos', `<div class="sum"><p><b>${h(v.name)}${S.extra ? ' y ' + h(v.extra.name.toLowerCase()) : ''}</b>${long(S.date)}, ${hm(S.s)}${pro ? ', con ' + h(pro.name) : ''}<br>${total()}</p><button class="link" id="chg">Cambiar</button></div>
+  open('Tus datos', `<div class="sum"><p><b>${h(v.name)}${S.extra ? ' y ' + h(v.extra.name.toLowerCase()) : ''}</b>${long(S.date)}, ${hm(S.s)}${pro ? '<br>Con ' + h(pro.name) : elige(v) ? '<br>Con la profesional que esté libre' : quien(v) ? '<br>' + quien(v) : ''}<br>${total()}</p><button class="link" id="chg">Cambiar</button></div>
   <form><label for="n">Nombre</label><input id="n" name="name" autocomplete="name" maxlength="60" required><label for="t">WhatsApp</label><input id="t" name="phone" type="tel" autocomplete="tel" maxlength="25" placeholder="11 5555 5555" required><label for="o">Algo que debamos saber <small>(opcional)</small></label><textarea id="o" name="note" rows="2" maxlength="300"></textarea><p class="err" role="alert"></p><button class="cta full">Reservar</button></form>`, 'sheet');
   $('#chg').onclick = () => choose(v.id, true);
   form($('form', dlg), async f => { const r = await api('/api/bookings', { ...f, service: v.id, pro: S.pro, extra: S.extra, date: S.date, s: S.s }); store.set({ token: r.booking.token, date: r.booking.date }); close(); S.fresh = true; go('#/turno/' + r.booking.token); });
