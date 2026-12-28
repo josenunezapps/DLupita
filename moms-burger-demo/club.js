@@ -11,7 +11,7 @@
   // ---------- estilos ----------
   const st = document.createElement('style');
   st.textContent = `
-  .club-chip{position:fixed;left:12px;bottom:14px;z-index:40;display:flex;align-items:center;gap:8px;padding:9px 14px 9px 10px;border-radius:30px;border:1px solid #ffc35a66;background:linear-gradient(135deg,#2a1d12,#120d0a);color:#ffedc9;font-weight:800;font-size:13px;box-shadow:0 8px 24px #000a;cursor:pointer}
+  .club-chip{position:fixed;left:12px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:20;display:flex;align-items:center;gap:8px;padding:9px 14px 9px 10px;border-radius:30px;border:1px solid #ffc35a66;background:linear-gradient(135deg,#2a1d12,#120d0a);color:#ffedc9;font-weight:800;font-size:13px;box-shadow:0 8px 24px #000a;cursor:pointer}
   .club-chip b{color:#ffc35a}.club-chip.ready{border-color:#ffc35a;animation:clubGlow 2s ease-in-out infinite}
   @keyframes clubGlow{50%{box-shadow:0 0 0 6px #ffc35a22,0 8px 24px #000a}}
   .club-card{position:relative;overflow:hidden;border-radius:18px;padding:18px;margin:6px 0 14px;background:radial-gradient(120% 90% at 100% 0%,#e51c1655,transparent 60%),linear-gradient(150deg,#2b1a12,#0d0b0a);border:1px solid #ffc35a44;box-shadow:0 18px 40px -20px #000}
