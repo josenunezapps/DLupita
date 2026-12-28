@@ -35,7 +35,7 @@ const call = async (method, path, body, token) => {
 const cat = await call('GET', 'catalog');
 assert.equal(cat.status, 200);
 assert.equal(cat.body.products[0].category, 'Promos');
-assert.equal(cat.body.products.length, 11);
+assert.equal(cat.body.products.length, 7);
 assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM products').get().n, 0);
 
 // contraseña, sesión y pedido
@@ -45,9 +45,9 @@ const hash = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.deri
 sqlite.prepare('INSERT INTO moms_auth (id, salt, hash) VALUES (1, ?, ?)').run(btoa(String.fromCharCode(...salt)), hash);
 assert.equal((await call('POST', 'login', { password: 'mala' })).status, 401);
 const tok = (await call('POST', 'login', { password: 'clave-de-prueba-2026' })).body.token; assert.ok(tok);
-const o = await call('POST', 'order', { name: 'Ana', phone: '2901123456', mode: 'Retiro', address: '', notes: '', items: [{ id: 'bbq', variant: 'Simple', qty: 2 }, { id: 'combo-dos', variant: 'Combo', qty: 1 }] });
+const o = await call('POST', 'order', { name: 'Ana', phone: '2901123456', mode: 'Retiro', address: '', notes: '', items: [{ id: 'blindada', variant: 'Doble', qty: 2 }, { id: 'burguesina', variant: 'Con papas', qty: 1 }] });
 assert.equal(o.status, 200, JSON.stringify(o.body));
-assert.equal(o.body.total, 13900 * 2 + 23900);
+assert.equal(o.body.total, 9000 * 2 + 8000);
 const list = await call('GET', 'admin/orders', null, tok);
 assert.equal(list.body.pending.length, 1);
 assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM moms_orders').get().n, 1);
