@@ -28,7 +28,7 @@
         <div><h4>Pedidos</h4><ul><li>Tienda online</li><li>Panel de pedidos</li><li>Club de clientes</li><li>Referidos</li></ul></div>
         <div class="pro"><h4>Pedidos Pro <span class="fa-pro">PRO</span></h4><ul><li>Todo lo de Pedidos</li><li><b>Clientes que vuelven</b> (últimos 30 días)</li><li>Cuánto gasta cada cliente fiel</li></ul></div>
       </div>
-      <a class="red full" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${ZENIX_WA}?text=${msg}">Quiero el plan Pro</a>
+      <a class="red full" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://api.whatsapp.com/send?phone=${ZENIX_WA}&text=${msg}">Quiero el plan Pro</a>
     </div>`;
   }
 
@@ -50,7 +50,7 @@
     </div>
     ${r.top.length ? `<div class="fa-box"><h3>Tus clientes fieles</h3>${r.top.map(c => `
       <div class="pro-row"><div><b>${e(c.name)}</b><br><span>${c.orders} pedidos · último cobro ${day(c.last)}</span></div><div class="r">${money0(c.spent)}</div>
-        <a target="_blank" rel="noopener" href="https://wa.me/${waNum(c.phone)}?text=${encodeURIComponent('Hola ' + c.name + '! Gracias por elegirnos siempre 🍔 Te mandamos un saludo de parte de Mom’s Burger.')}">💬 Escribirle por WhatsApp</a></div>`).join('')}</div>` : ''}`;
+        <a target="_blank" rel="noopener" href="https://api.whatsapp.com/send?phone=${waNum(c.phone)}&text=${encodeURIComponent('Hola ' + c.name + '! Gracias por elegirnos siempre 🍔 Te mandamos un saludo de parte de Mom’s Burger.')}">💬 Escribirle por WhatsApp</a></div>`).join('')}</div>` : ''}`;
   };
 })();
 

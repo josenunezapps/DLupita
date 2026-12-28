@@ -118,6 +118,7 @@
     const c = cfg(), link = STORE + '?club=' + o.club.token;
     const gift = o.reward || o.items.some(i => i.reward);
     if (gift) return `\n\n🎁 Va tu premio del club sin cargo. ¡Gracias por elegirnos siempre!`;
+    if (o.paid_at) return `\n\n⭐ Ya sumaste tu sello en el Club Mom’s: vas ${o.club.stamps}/${c.goal}.\nTu tarjeta: ${link}`;
     const next = Math.min(o.club.stamps + 1, c.goal);
     return `\n\n⭐ Cuando se cobre este pedido sumás un sello en el Club Mom’s: vas a quedar en ${next}/${c.goal}.${next >= c.goal ? ` ¡Y completás la tarjeta: ${c.reward}!` : ''}\nTu tarjeta: ${link}`;
   };
@@ -172,7 +173,7 @@
         : `¡Hola ${x.name.split(' ')[0]}! Tu tarjeta del Club Mom’s (${x.stamps}/${c.goal} sellos):\n${link}`;
     return `<div class="fa-cl"><div><b>${e(x.name)}</b><small>${e(x.phone)} · ${x.visits} ${x.visits === 1 ? 'pedido' : 'pedidos'} · último ${days === 0 ? 'hoy' : days === 1 ? 'ayer' : `hace ${days} días`}${x.redeemed ? ` · ${x.redeemed} 🎁` : ''}</small>
       <div class="fa-dots">${Array.from({ length: c.goal }, (_, i) => `<i class="${i < Math.min(x.stamps, c.goal) ? 'on' : ''}"></i>`).join('')}${x.stamps > c.goal ? `<small>+${x.stamps - c.goal}</small>` : ''}</div></div>
-      <div class="acts"><button class="dark" data-cact="stamp" data-cid="${x.id}">+1 sello</button>${x.stamps >= c.goal ? `<button class="red" data-cact="redeem" data-cid="${x.id}">Canjear 🎁</button>` : ''}<a class="dark" href="https://wa.me/${waNum(x.phone)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">WhatsApp</a></div></div>`;
+      <div class="acts"><button class="dark" data-cact="stamp" data-cid="${x.id}">+1 sello</button>${x.stamps >= c.goal ? `<button class="red" data-cact="redeem" data-cid="${x.id}">Canjear 🎁</button>` : ''}<a class="dark" href="https://api.whatsapp.com/send?phone=${waNum(x.phone)}&text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">WhatsApp</a></div></div>`;
   }
   async function act(action, cid, extra = {}) {
     const msg = document.getElementById('clubMsg');
