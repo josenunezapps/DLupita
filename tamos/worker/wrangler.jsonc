@@ -1,0 +1,19 @@
+{
+  "name": "tamos",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "..",
+    "binding": "ASSETS",
+    "not_found_handling": "none"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "brasero", "database_id": "52c49374-2a1e-413c-b106-316c3108ea79" }
+  ],
+  "routes": [
+    { "pattern": "tamos.zenix.com.ar", "custom_domain": true }
+  ],
+  "workers_dev": true,
+  "vars": { "TABLE_PREFIX": "tamos_", "OPEN_PANEL": "1" },
+  "observability": { "enabled": true }
+}
