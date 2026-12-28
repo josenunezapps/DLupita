@@ -21,7 +21,7 @@ self.addEventListener('fetch', e => {
 // Avisos de pedidos nuevos (Web Push) para el panel
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'Tamos Fritos', body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'Tamos Fritos', { body: d.body || '', tag: d.tag || 'tamos', icon: 'img/icon-192.png', badge: 'img/icon-192.png', data: { url: d.url || '/panel/#admin' }, renotify: true }));
+  e.waitUntil(self.registration.showNotification(d.title || 'Tamos Fritos', { body: d.body || '', tag: d.tag || 'tamos', icon: 'img/icon-192.png?v=2', badge: 'img/icon-192.png?v=2', data: { url: d.url || '/panel/#admin' }, renotify: true }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
