@@ -1,0 +1,21 @@
+// Mom's Burger (demo de Zenix AR): la tienda + la API en un Worker. Comparte la base D1 "brasero" con tablas moms_.
+// OPEN_PANEL=1: panel sin contraseña mientras es demo (como Brasero y La Marmita).
+{
+  "name": "moms-demo",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "..",
+    "binding": "ASSETS",
+    "not_found_handling": "none"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "brasero", "database_id": "52c49374-2a1e-413c-b106-316c3108ea79" }
+  ],
+  "routes": [
+    { "pattern": "moms.zenix.com.ar", "custom_domain": true }
+  ],
+  "workers_dev": true,
+  "vars": { "TABLE_PREFIX": "moms_", "OPEN_PANEL": "1" },
+  "observability": { "enabled": true }
+}
