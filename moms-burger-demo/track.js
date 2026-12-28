@@ -14,7 +14,7 @@
     }).join('') + '</ol>';
     var pay = o.paid ? '<p>✅ Pago acreditado' + (o.online ? ' (Mercado Pago)' : '') + '</p>' : o.online ? '<p>⏳ Esperando la acreditación del pago online…</p>' : '<p class="muted">Pagás al ' + (o.mode === 'Delivery' ? 'recibirlo' : 'retirarlo') + '.</p>';
     var items = '<ul style="padding-left:18px;line-height:1.7">' + o.items.map(function (i) { return '<li>' + i.qty + ' × ' + esc(i.name) + (i.variant && i.variant !== 'Única' ? ' (' + esc(i.variant) + ')' : '') + (i.reward ? ' 🎁' : '') + '</li>'; }).join('') + '</ul>';
-    var wa = o.phone ? '<a class="dark full btnlink" target="_blank" rel="noopener" href="https://wa.me/' + esc(o.phone) + '?text=' + encodeURIComponent('Hola! Consulto por mi pedido #' + o.id) + '">Escribir al local ↗</a>' : '';
+    var wa = o.phone ? '<a class="dark full btnlink" target="_blank" rel="noopener" href="https://api.whatsapp.com/send?phone=' + esc(o.phone) + '&text=' + encodeURIComponent('Hola! Consulto por mi pedido #' + o.id) + '">Escribir al local ↗</a>' : '';
     return head + steps + pay + items + '<p><b>Total: ' + money(o.total) + '</b></p>' + wa + '<button class="dark full" onclick="closeTrack()">Cerrar</button>';
   }
   async function load() {

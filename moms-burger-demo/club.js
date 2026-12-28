@@ -74,7 +74,7 @@
     window.clubInvite = async () => {
       const text = `Pedí en Mom’s Burger con mi link 🍔 y cuando te llegue el primer pedido ganamos un sello los dos en el club:`;
       if (navigator.share) { try { await navigator.share({ title: 'Mom’s Burger', text, url: invite }); } catch {} }
-      else open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + invite), '_blank', 'noopener');
+      else open('https://api.whatsapp.com/send?text=' + encodeURIComponent(text + '\n' + invite), '_blank', 'noopener');
     };
   }
 
