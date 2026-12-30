@@ -1,0 +1,12 @@
+{
+  // Norte Aberturas: API de la demo (catálogo, fotos, pedidos y contraseña del panel).
+  // Guarda todo en un Durable Object con SQLite: no usa bases D1 de la cuenta.
+  "name": "norte-api",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "NorteStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["NorteStore"] }],
+  "routes": [{ "pattern": "norte-api.zenix.com.ar", "custom_domain": true }],
+  "workers_dev": true,
+  "observability": { "enabled": true }
+}
