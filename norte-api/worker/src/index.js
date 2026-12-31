@@ -3,6 +3,9 @@ import { DurableObject } from 'cloudflare:workers';
 
 const ORIGINS = ['https://zenix.com.ar', 'https://www.zenix.com.ar'];
 const MAX_BODY = 4 * 1024 * 1024;
+// Demo abierta: el panel edita sin contraseña. Los pedidos no se pueden leer desde afuera.
+// Para volver a pedir contraseña, poner en false.
+const OPEN = true;
 const SESSION_MS = 30 * 24 * 3600 * 1000;
 
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
@@ -103,8 +106,9 @@ export class NorteStore extends DurableObject {
       if (!r) fail(404, 'No está');
       return new Response(r.data, { headers: { 'Content-Type': r.type, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' } });
     }
-    if (method === 'GET' && path === '/api/public') return Response.json({ configured: !!this.get('password'), rev: this.get('rev') || 0, data: this.get('data') });
+    if (method === 'GET' && path === '/api/public') return Response.json({ open: OPEN, configured: !!this.get('password'), rev: this.get('rev') || 0, data: this.get('data') });
 
+    if (OPEN && (path === '/api/setup' || path === '/api/login')) fail(403, 'La demo está abierta, sin contraseña');
     if (method === 'POST' && (path === '/api/setup' || path === '/api/login')) {
       this.limit('login:' + ip, 8, 600000);
       const password = String((await this.body(request)).password ?? '').slice(0, 200);
@@ -133,8 +137,10 @@ export class NorteStore extends DurableObject {
       return Response.json({ ok: true });
     }
 
-    // Desde acá, solo con sesión.
-    const session = await this.auth(request);
+    const openEdit = OPEN && method === 'PUT' && path === '/api/data';
+    if (openEdit) this.limit('edit:' + ip, 60, 600000);
+    // Desde acá, solo con sesión (salvo editar el catálogo mientras la demo está abierta).
+    const session = openEdit ? null : await this.auth(request);
     if (method === 'POST' && path === '/api/logout') {
       this.sql.exec('DELETE FROM sessions WHERE hash = ?', session);
       return Response.json({ ok: true });
