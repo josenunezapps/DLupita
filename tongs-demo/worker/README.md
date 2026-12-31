@@ -16,6 +16,6 @@ La cuenta de Cloudflare está en el tope de 10 bases D1, así que TONG’S compa
 El token de GitHub Actions no puede importar archivos SQL a D1, por eso el esquema y la carta se aplican una vez a mano. El workflow prueba y publica el Worker.
 
 ## Es una demo
-- El panel pide contraseña y todavía no tiene ninguna cargada.
+- TEMPORAL: panel sin contraseña (`OPEN_PANEL=1`), aprobado por José el 30/12/2026.
 - WhatsApp: el de su historia "Info". «Que el pedido llegue por WhatsApp» está apagado.
 - Sin horarios, dirección exacta ni costo de envío: no figuraban en el material.

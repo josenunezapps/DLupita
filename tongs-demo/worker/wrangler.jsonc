@@ -17,6 +17,6 @@
     { "pattern": "tongs.zenix.com.ar", "custom_domain": true }
   ],
   "workers_dev": true,
-  "vars": { "TABLE_PREFIX": "tongs_" },
+  "vars": { "TABLE_PREFIX": "tongs_", "OPEN_PANEL": "1" },
   "observability": { "enabled": true }
 }
