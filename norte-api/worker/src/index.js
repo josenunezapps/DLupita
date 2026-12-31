@@ -48,6 +48,7 @@ export class NorteStore extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, type TEXT NOT NULL, data BLOB NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, expires INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, city TEXT NOT NULL, text TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS visits (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, page TEXT NOT NULL, device TEXT NOT NULL)');
     this.hits = new Map();
   }
   get(k) { const r = this.sql.exec('SELECT v FROM kv WHERE k = ?', k).toArray()[0]; return r ? JSON.parse(r.v) : null; }
@@ -105,6 +106,22 @@ export class NorteStore extends DurableObject {
       const r = this.sql.exec('SELECT type, data FROM photos WHERE id = ?', path.slice(6)).toArray()[0];
       if (!r) fail(404, 'No está');
       return new Response(r.data, { headers: { 'Content-Type': r.type, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' } });
+    }
+    // Registro de visitas: solo hora, página y celu/compu (sin IP ni datos personales).
+    if (method === 'POST' && path === '/api/visit') {
+      this.limit('visit:' + ip, 20, 600000);
+      this.limit('visit:all', 300, 3600000);
+      const page = (await this.body(request)).page === 'panel' ? 'panel' : 'tienda';
+      const device = /Mobi|Android|iPhone/i.test(request.headers.get('User-Agent') || '') ? 'celular' : 'compu';
+      this.sql.exec('INSERT INTO visits (at, page, device) VALUES (?, ?, ?)', Date.now(), page, device);
+      this.sql.exec('DELETE FROM visits WHERE id NOT IN (SELECT id FROM visits ORDER BY id DESC LIMIT 500)');
+      return Response.json({ ok: true });
+    }
+    if (method === 'GET' && path === '/visitas') {
+      const when = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Ushuaia', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+      const rows = this.sql.exec('SELECT at, page, device FROM visits ORDER BY id DESC LIMIT 100').toArray();
+      const list = rows.map(r => '<li><b>' + when.format(new Date(r.at)) + '</b><br>Abrieron ' + (r.page === 'panel' ? 'el panel' : 'la tienda') + ', desde ' + (r.device === 'compu' ? 'una compu' : 'un celular') + '</li>').join('');
+      return new Response('<!doctype html><html lang="es-AR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Visitas a la demo de Norte</title><style>body{font:16px/1.4 system-ui;max-width:480px;margin:0 auto;padding:20px}ul{list-style:none;padding:0}li{padding:12px 0;border-bottom:1px solid #ddd}</style><h1>Visitas a la demo de Norte</h1>' + (list ? '<ul>' + list + '</ul>' : '<p>Todavía no entró nadie.</p>'), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } });
     }
     if (method === 'GET' && path === '/api/public') return Response.json({ open: OPEN, configured: !!this.get('password'), rev: this.get('rev') || 0, data: this.get('data') });
 
