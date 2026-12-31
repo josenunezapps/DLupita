@@ -309,7 +309,7 @@ async function api(req, env, url, ctx) {
     const tm = (v, d) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')) ? String(v) : d);
     const schedule = Array.isArray(s.schedule) && s.schedule.length === 7
       ? s.schedule.map(d => ({ on: !!(d && d.on), from: tm(d && d.from, '20:00'), to: tm(d && d.to, '00:00') })) : cur.schedule;
-    const next = { ...cur, phone, address: str(s.address, 150), hours: str(s.hours, 100), schedule, storeStatus, scheduleDefault: storeStatus === 'auto',
+    const next = { ...cur, phone, address: str(s.address, 150), hours: str(s.hours, 100), schedule, storeStatus, scheduleDefault: storeStatus === 'auto' && !!schedule, // sin horarios cargados no se muestra abierto/cerrado
       whatsappOrders: s.whatsappOrders !== false,
       mpAlias: str(s.mpAlias, 60).replace(/\s+/g, ''),
       payCbu: String(s.payCbu || '').replace(/\D/g, '').slice(0, 22),
